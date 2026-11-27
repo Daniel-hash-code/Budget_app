@@ -1287,6 +1287,573 @@ refreshDashboard();
   loadFormValues();
 })();
 
+
+
+/* =========================================
+   ROOMIEBUDGET CATEGORIES
+========================================= */
+
+(function () {
+  const categoriesKey = "roomieCategories";
+
+  const defaultCategories = [
+    { id: "cat-1", name: "Food", description: "Groceries and meals", type: "both", icon: "🍽️", color: "#218c43", archived: false },
+    { id: "cat-2", name: "Transport", description: "Travel and commuting", type: "both", icon: "🚌", color: "#3498db", archived: false },
+    { id: "cat-3", name: "Rent", description: "Accommodation expenses", type: "shared", icon: "🏠", color: "#9b59b6", archived: false },
+    { id: "cat-4", name: "Utilities", description: "Electricity, water and internet", type: "both", icon: "💡", color: "#f39c12", archived: false },
+    { id: "cat-5", name: "Household", description: "Shared household supplies", type: "shared", icon: "🧹", color: "#16a085", archived: false },
+    { id: "cat-6", name: "Personal Care", description: "Personal hygiene and care", type: "personal", icon: "🧴", color: "#e84393", archived: false },
+    { id: "cat-7", name: "Education", description: "Learning and educational expenses", type: "personal", icon: "📚", color: "#2980b9", archived: false },
+    { id: "cat-8", name: "Healthcare", description: "Medical and health expenses", type: "both", icon: "🏥", color: "#e74c3c", archived: false },
+    { id: "cat-9", name: "Entertainment", description: "Leisure and recreation", type: "both", icon: "🎮", color: "#8e44ad", archived: false },
+    { id: "cat-10", name: "Shopping", description: "General shopping expenses", type: "both", icon: "🛍️", color: "#d35400", archived: false },
+    { id: "cat-11", name: "Savings", description: "Money set aside for future goals", type: "personal", icon: "💰", color: "#27ae60", archived: false },
+    { id: "cat-12", name: "Other", description: "Miscellaneous expenses", type: "both", icon: "📦", color: "#7f8c8d", archived: false }
+  ];
+
+  // -----------------------------------------
+  // LOAD AND SAVE CATEGORIES
+  // -----------------------------------------
+
+  function loadCategories() {
+    try {
+      const saved = localStorage.getItem(categoriesKey);
+
+      if (saved === null) {
+        localStorage.setItem(
+          categoriesKey,
+          JSON.stringify(defaultCategories)
+        );
+
+        return defaultCategories.map(category => ({ ...category }));
+      }
+
+      const parsed = JSON.parse(saved);
+
+      if (!Array.isArray(parsed)) {
+        throw new Error("Invalid categories data.");
+      }
+
+      return parsed;
+    } catch (error) {
+      console.error("Could not load categories:", error);
+      return defaultCategories.map(category => ({ ...category }));
+    }
+  }
+
+  let categories = loadCategories();
+  let editingCategoryId = null;
+  let activeFilter = "all";
+
+  function saveCategories() {
+    try {
+      localStorage.setItem(
+        categoriesKey,
+        JSON.stringify(categories)
+      );
+
+      return true;
+    } catch (error) {
+      console.error("Could not save categories:", error);
+      alert("Categories could not be saved. Check your browser storage.");
+      return false;
+    }
+  }
+
+  // -----------------------------------------
+  // HTML SAFETY
+  // -----------------------------------------
+
+  function escapeCategoryHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    })[character]);
+  }
+
+  // -----------------------------------------
+  // PAGE ELEMENTS
+  // -----------------------------------------
+
+  const categoryList = document.getElementById("categoryList");
+  const categorySearch = document.getElementById("categorySearch");
+
+  const totalCategories = document.getElementById("totalCategories");
+  const personalCategories = document.getElementById("personalCategories");
+  const sharedCategories = document.getElementById("sharedCategories");
+  const archivedCategories = document.getElementById("archivedCategories");
+
+  const addCategoryBtn = document.getElementById("addCategoryBtn");
+  const categoryModal = document.getElementById("categoryModal");
+  const categoryForm = document.getElementById("categoryForm");
+
+  const categoryModalTitle = document.getElementById("categoryModalTitle");
+  const categoryName = document.getElementById("categoryName");
+  const categoryDescription = document.getElementById("categoryDescription");
+  const categoryType = document.getElementById("categoryType");
+  const categoryIcon = document.getElementById("categoryIcon");
+  const categoryColor = document.getElementById("categoryColor");
+
+  const categoryFormMessage = document.getElementById("categoryFormMessage");
+  const saveCategoryBtn = document.getElementById("saveCategoryBtn");
+
+  const closeCategoryModal = document.getElementById("closeCategoryModal");
+  const cancelCategoryBtn = document.getElementById("cancelCategoryBtn");
+
+  // -----------------------------------------
+  // SUMMARY CARDS
+  // -----------------------------------------
+
+  function updateCategorySummary() {
+    const activeCategories = categories.filter(category => !category.archived);
+
+    const personalCount = activeCategories.filter(
+      category => category.type === "personal" || category.type === "both"
+    ).length;
+
+    const sharedCount = activeCategories.filter(
+      category => category.type === "shared" || category.type === "both"
+    ).length;
+
+    const archivedCount = categories.filter(
+      category => category.archived
+    ).length;
+
+    if (totalCategories) {
+      totalCategories.textContent = activeCategories.length;
+    }
+
+    if (personalCategories) {
+      personalCategories.textContent = personalCount;
+    }
+
+    if (sharedCategories) {
+      sharedCategories.textContent = sharedCount;
+    }
+
+    if (archivedCategories) {
+      archivedCategories.textContent = archivedCount;
+    }
+  }
+
+  // -----------------------------------------
+  // CATEGORY FILTERING
+  // -----------------------------------------
+
+  function getVisibleCategories() {
+    const searchTerm = categorySearch
+      ? categorySearch.value.trim().toLowerCase()
+      : "";
+
+    return categories.filter(category => {
+      const isArchived = Boolean(category.archived);
+
+      let matchesFilter = false;
+
+      if (activeFilter === "archived") {
+        matchesFilter = isArchived;
+      } else if (activeFilter === "personal") {
+        matchesFilter =
+          !isArchived &&
+          (category.type === "personal" || category.type === "both");
+      } else if (activeFilter === "shared") {
+        matchesFilter =
+          !isArchived &&
+          (category.type === "shared" || category.type === "both");
+      } else {
+        matchesFilter = !isArchived;
+      }
+
+      const matchesSearch =
+        category.name.toLowerCase().includes(searchTerm) ||
+        (category.description || "").toLowerCase().includes(searchTerm);
+
+      return matchesFilter && matchesSearch;
+    });
+  }
+
+  // -----------------------------------------
+  // DISPLAY CATEGORIES
+  // -----------------------------------------
+  function renderCategories() {
+    if (!categoryList) return;
+
+    const visibleCategories = getVisibleCategories();
+    if (visibleCategories.length === 0) {
+      categoryList.innerHTML = `
+        <div class="empty-state">
+          <h3>No categories found</h3>
+          <p>
+            ${
+              activeFilter === "archived"
+                ? "There are no archived categories."
+                : "Try another search or add a new category."
+            }
+          </p>
+        </div>
+      `;
+
+      updateCategorySummary();
+      return;
+    }
+
+    categoryList.innerHTML = visibleCategories.map(category => {
+      const name = escapeCategoryHTML(category.name);
+      const description = escapeCategoryHTML(
+        category.description || "No description provided."
+      );
+      const icon = escapeCategoryHTML(category.icon || "📦");
+
+      const color = /^#[0-9a-fA-F]{6}$/.test(category.color)
+        ? category.color
+        : "#218c43";
+
+      const typeLabel = {
+        personal: "Personal",
+        shared: "Shared",
+        both: "Personal & Shared"
+      }[category.type] || "Unspecified";
+
+      const actions = category.archived
+        ? `
+          <button type="button" class="category-action-btn"
+            data-category-restore="${escapeCategoryHTML(category.id)}">
+            Restore
+          </button>
+          <button type="button" class="category-action-btn delete"
+            data-category-delete="${escapeCategoryHTML(category.id)}">
+            Delete
+          </button>
+        `
+        : `
+          <button type="button" class="category-action-btn"
+            data-category-edit="${escapeCategoryHTML(category.id)}">
+            Edit
+          </button>
+          <button type="button" class="category-action-btn"
+            data-category-archive="${escapeCategoryHTML(category.id)}">
+            Archive
+          </button>
+          <button type="button" class="category-action-btn delete"
+            data-category-delete="${escapeCategoryHTML(category.id)}">
+            Delete
+          </button>
+        `;
+
+      return `
+        <div class="category-item ${category.archived ? "archived" : ""}">
+          <div class="category-item-info">
+            <div class="category-item-icon"
+              style="background-color: ${color}22; color: ${color};">
+              ${icon}
+            </div>
+
+            <div class="category-item-details">
+              <h3>${name}</h3>
+              <p>${description}</p>
+
+              <div class="category-item-meta">
+                <span class="category-type-label">${typeLabel}</span>
+                ${
+                  category.archived
+                    ? '<span class="category-archived-label">Archived</span>'
+                    : ""
+                }
+              </div>
+            </div>
+          </div>
+
+          <div class="category-item-actions">
+            ${actions}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    updateCategorySummary();
+  }
+
+  // -----------------------------------------
+  // CATEGORY MODAL
+  // -----------------------------------------
+
+  function openCategoryModal(category = null) {
+    if (!categoryModal || !categoryForm) return;
+
+    categoryForm.reset();
+    categoryFormMessage.textContent = "";
+
+    if (category) {
+      editingCategoryId = category.id;
+
+      categoryModalTitle.textContent = "Edit Category";
+      saveCategoryBtn.textContent = "Update Category";
+
+      categoryName.value = category.name;
+      categoryDescription.value = category.description || "";
+      categoryType.value = category.type;
+      categoryIcon.value = category.icon || "📦";
+      categoryColor.value = category.color || "#218c43";
+    } else {
+      editingCategoryId = null;
+
+      categoryModalTitle.textContent = "Add Category";
+      saveCategoryBtn.textContent = "Save Category";
+
+      categoryType.value = "both";
+      categoryIcon.value = "📦";
+      categoryColor.value = "#218c43";
+    }
+
+    categoryModal.hidden = false;
+    categoryName.focus();
+  }
+
+  function closeModal() {
+    if (!categoryModal) return;
+
+    categoryModal.hidden = true;
+    editingCategoryId = null;
+    categoryFormMessage.textContent = "";
+  }
+
+  if (addCategoryBtn) {
+    addCategoryBtn.addEventListener("click", () => {
+      openCategoryModal();
+    });
+  }
+
+  if (closeCategoryModal) {
+    closeCategoryModal.addEventListener("click", closeModal);
+  }
+
+  if (cancelCategoryBtn) {
+    cancelCategoryBtn.addEventListener("click", closeModal);
+  }
+
+  if (categoryModal) {
+    categoryModal.addEventListener("click", event => {
+      if (event.target === categoryModal) {
+        closeModal();
+      }
+    });
+  }
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && categoryModal && !categoryModal.hidden) {
+      closeModal();
+    }
+  });
+
+  // -----------------------------------------
+  // CHECK CATEGORY USAGE
+  // -----------------------------------------
+
+  function isCategoryUsed(category) {
+    if (typeof transactions === "undefined" || !Array.isArray(transactions)) {
+      return false;
+    }
+
+    return transactions.some(transaction =>
+      transaction.category &&
+      transaction.category.toLowerCase() === category.name.toLowerCase()
+    );
+  }
+
+  // -----------------------------------------
+  // ADD OR UPDATE CATEGORY
+  // -----------------------------------------
+
+  if (categoryForm) {
+    categoryForm.addEventListener("submit", event => {
+      event.preventDefault();
+
+      const name = categoryName.value.trim();
+      const description = categoryDescription.value.trim();
+      const type = categoryType.value;
+      const icon = categoryIcon.value.trim() || "📦";
+      const color = categoryColor.value;
+
+      categoryFormMessage.textContent = "";
+
+      if (!name) {
+        categoryFormMessage.textContent = "Enter a category name.";
+        return;
+      }
+
+      const duplicate = categories.some(category =>
+        category.name.toLowerCase() === name.toLowerCase() &&
+        category.id !== editingCategoryId
+      );
+
+      if (duplicate) {
+        categoryFormMessage.textContent =
+          "A category with this name already exists.";
+        return;
+      }
+
+      const existingCategory = categories.find(
+        category => category.id === editingCategoryId
+      );
+
+      // Renaming a category used by transactions could disconnect
+      // historical transactions from their original category.
+      if (
+        existingCategory &&
+        existingCategory.name.toLowerCase() !== name.toLowerCase() &&
+        isCategoryUsed(existingCategory)
+      ) {
+        categoryFormMessage.textContent =
+          "This category is already used by transactions. Its name cannot be changed.";
+        return;
+      }
+
+      if (existingCategory) {
+        existingCategory.name = name;
+        existingCategory.description = description;
+        existingCategory.type = type;
+        existingCategory.icon = icon;
+        existingCategory.color = color;
+      } else {
+        categories.push({
+          id: window.crypto && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `cat-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          name,
+          description,
+          type,
+          icon,
+          color,
+          archived: false
+        });
+      }
+
+      if (saveCategories()) {
+        closeModal();
+        renderCategories();
+      }
+    });
+  }
+
+  // -----------------------------------------
+  // SEARCH
+  // -----------------------------------------
+
+  if (categorySearch) {
+    categorySearch.addEventListener("input", renderCategories);
+  }
+
+  // -----------------------------------------
+  // FILTER BUTTONS
+  // -----------------------------------------
+
+  const filterButtons = document.querySelectorAll(".categories-page .filter-btn");
+
+  filterButtons.forEach(button => {
+    button.addEventListener("click", () => {
+      activeFilter = button.dataset.filter;
+
+      filterButtons.forEach(item => {
+        item.classList.toggle("active", item === button);
+      });
+
+      renderCategories();
+    });
+  });
+
+  // -----------------------------------------
+  // EDIT, ARCHIVE, RESTORE AND DELETE
+  // -----------------------------------------
+
+  if (categoryList) {
+    categoryList.addEventListener("click", event => {
+      const editButton = event.target.closest("[data-category-edit]");
+      const archiveButton = event.target.closest("[data-category-archive]");
+      const restoreButton = event.target.closest("[data-category-restore]");
+      const deleteButton = event.target.closest("[data-category-delete]");
+
+      if (editButton) {
+        const category = categories.find(
+          item => item.id === editButton.dataset.categoryEdit
+        );
+
+        if (category) {
+          openCategoryModal(category);
+        }
+
+        return;
+      }
+
+      if (archiveButton) {
+        const category = categories.find(
+          item => item.id === archiveButton.dataset.categoryArchive
+        );
+
+        if (!category) return;
+
+        if (!confirm(`Archive "${category.name}"?`)) return;
+
+        category.archived = true;
+
+        if (saveCategories()) {
+          renderCategories();
+        }
+
+        return;
+      }
+
+      if (restoreButton) {
+        const category = categories.find(
+          item => item.id === restoreButton.dataset.categoryRestore
+        );
+
+        if (!category) return;
+
+        category.archived = false;
+
+        if (saveCategories()) {
+          renderCategories();
+        }
+
+        return;
+      }
+
+      if (deleteButton) {
+        const category = categories.find(
+          item => item.id === deleteButton.dataset.categoryDelete
+        );
+
+        if (!category) return;
+
+        if (isCategoryUsed(category)) {
+          alert(
+            `"${category.name}" is used by existing transactions. ` +
+            "It cannot be permanently deleted. Keep it archived instead."
+          );
+          return;
+        }
+
+        if (!confirm(`Permanently delete "${category.name}"?`)) return;
+
+        categories = categories.filter(
+          item => item.id !== category.id
+        );
+
+        if (saveCategories()) {
+          renderCategories();
+        }
+      }
+    });
+  }
+
+  // INITIALIZE CATEGORIES PAGE
+  renderCategories();
+
+})();
+
 // BACK TO TOP BUTTON
 const backToTopButton = document.createElement("button");
 

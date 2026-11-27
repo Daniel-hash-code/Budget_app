@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RoomieBudget | Categories</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <div class="app-container" id="appContainer">
+
+      <!-- SIDEBAR -->
+      <aside class="sidebar" id="sidebar">
+        <div class="logo">
+          <h2>Roomie<span>Budget</span></h2>
+        </div>
+
+        <nav class="navigation">
+          <p class="nav-heading">OVERVIEW</p>
+          <a href="index.html" class="nav-link">
+            <span>⌂</span> Dashboard
+          </a>
+
+          <p class="nav-heading">PERSONAL FINANCES</p>
+          <a href="my-budget.html" class="nav-link">
+            <span>◉</span> My Budget
+          </a>
+          <a href="personal-expenses.html" class="nav-link">
+            <span>▤</span> Personal Expenses
+          </a>
+          <a href="saving-goals.html" class="nav-link">
+            <span>♧</span> Savings Goals
+          </a>
+
+          <p class="nav-heading">SHARED FINANCES</p>
+          <a href="households.html" class="nav-link">
+            <span>⌂</span> My Households
+          </a>
+          <a href="roommates.html" class="nav-link">
+            <span>♙</span> Roommates
+          </a>
+          <a href="shared-expenses.html" class="nav-link">
+            <span>▣</span> Shared Expenses
+          </a>
+          <a href="settlements.html" class="nav-link">
+            <span>⇄</span> Settlements
+          </a>
+
+          <p class="nav-heading">MANAGEMENT</p>
+          <a href="categories.html" class="nav-link active">
+            <span>▦</span> Categories & Products
+          </a>
+          <a href="reports.html" class="nav-link">
+            <span>▥</span> Reports & Analytics
+          </a>
+          <a href="settings.html" class="nav-link">
+            <span>⚙</span> Settings
+          </a>
+        </nav>
+      </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+            <header class="topbar">
+            <div class="topbar-left">
+                <button
+                class="menu-toggle"
+                id="menuToggle"
+                aria-label="Toggle navigation"
+                >
+                ☰
+                </button>
+
+                <h2 id="pageTitle">Categories</h2>
+            </div>
+
+            <div class="profile">
+                <span>Welcome!</span>
+            </div>
+            </header>
+
+        <!-- CATEGORIES PAGE CONTENT -->
+            <section class="page-content categories-page">
+
+                <!-- PAGE INTRODUCTION -->
+                <div class="page-header">
+                    <div>
+                        <h1>Categories</h1>
+                        <p>
+                        Organize your expenses into categories/groups to make budgeting
+                        and financial tracking easier.
+                        </p>
+                    </div>
+
+                    <button class="primary-btn" id="addCategoryBtn">
+                    + Add Category
+                    </button>
+                </div>
+
+                <!-- CATEGORY SUMMARY -->
+                <div class="summary-grid">
+
+                    <div class="summary-card">
+                    <div class="summary-info">
+                        <p>Total Categories</p>
+                        <h2 id="totalCategories">0</h2>
+                    </div>
+                        <span class="summary-icon">▦</span>
+                    </div>
+
+                    <div class="summary-card">
+                        <div class="summary-info">
+                            <p>Personal</p>
+                            <h2 id="personalCategories">0</h2>
+                        </div>
+                        <span class="summary-icon">♙</span>
+                    </div>
+
+                    <div class="summary-card">
+                        <div class="summary-info">
+                            <p>Shared</p>
+                            <h2 id="sharedCategories">0</h2>
+                        </div>
+                        <span class="summary-icon">⌂</span>
+                    </div>
+
+                    <div class="summary-card">
+                        <div class="summary-info">
+                            <p>Archived</p>
+                            <h2 id="archivedCategories">0</h2>
+                        </div>
+                        <span class="summary-icon">▣</span>
+                    </div>
+
+                </div>
+
+                <!-- CATEGORY MANAGEMENT -->
+                <div class="content-section">
+
+                    <div class="section-header">
+                        <div>
+                            <h2>Manage Categories</h2>
+                            <p>View and organize your personal and shared categories.</p>
+                        </div>
+                    </div>
+
+                    <!-- SEARCH AND FILTERS -->
+                    <div class="category-toolbar">
+
+                        <div class="search-box">
+                            <input
+                            type="search"
+                            id="categorySearch"
+                            placeholder="Search categories..."
+                            />
+                        </div>
+
+                        <div class="category-filters">
+                            <button class="filter-btn active" data-filter="all">
+                            All
+                            </button>
+
+                            <button class="filter-btn" data-filter="personal">
+                            Personal
+                            </button>
+
+                            <button class="filter-btn" data-filter="shared">
+                            Shared
+                            </button>
+
+                            <button class="filter-btn" data-filter="archived">
+                            Archived
+                            </button>
+                        </div>
+
+                    </div>
+
+                    <!-- CATEGORY LIST -->
+                    <div class="category-list" id="categoryList">
+
+                    <!-- Categories will be generated dynamically using JavaScript -->
+
+                    <div class="empty-state" id="categoryEmptyState">
+                        <h3>No categories found</h3>
+                        <p>
+                        Add your first category to start organizing your expenses.
+                        </p>
+                    </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- ADD / EDIT CATEGORY MODAL -->
+            <div class="category-modal" id="categoryModal" hidden>
+              <div class="category-modal-content">
+                <div class="category-modal-header">
+                  <div>
+                    <h2 id="categoryModalTitle">Add Category</h2>
+                    <p>Create or update an expense category.</p>
+                  </div>
+
+                  <button type="button" id="closeCategoryModal" class="modal-close-btn"
+                    aria-label="Close">&times;</button>
+                </div>
+
+                <form id="categoryForm">
+                  <div class="category-form-group">
+                    <label for="categoryName">Category Name</label>
+                    <input type="text" id="categoryName" maxlength="40"
+                      placeholder="e.g. Groceries" required>
+                  </div>
+
+                  <div class="category-form-group">
+                    <label for="categoryDescription">Description</label>
+                    <textarea id="categoryDescription" rows="3" maxlength="150"
+                      placeholder="What expenses belong here?"></textarea>
+                  </div>
+
+                  <div class="category-form-row">
+                    <div class="category-form-group">
+                      <label for="categoryType">Category Type</label>
+                      <select id="categoryType" required>
+                        <option value="personal">Personal</option>
+                        <option value="shared">Shared</option>
+                        <option value="both" selected>Both</option>
+                      </select>
+                    </div>
+
+                    <div class="category-form-group">
+                      <label for="categoryIcon">Icon</label>
+                      <input type="text" id="categoryIcon" maxlength="8"
+                        placeholder="🍽️" value="📦">
+                    </div>
+                  </div>
+
+                  <div class="category-form-group">
+                    <label for="categoryColor">Category Colour</label>
+                    <input type="color" id="categoryColor" value="#218c43">
+                  </div>
+
+                  <p class="category-form-message" id="categoryFormMessage"
+                    role="alert"></p>
+
+                  <div class="category-modal-actions">
+                    <button type="button" id="cancelCategoryBtn" class="secondary-btn">
+                      Cancel
+                    </button>
+
+                    <button type="submit" id="saveCategoryBtn" class="primary-btn">
+                      Save Category
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
