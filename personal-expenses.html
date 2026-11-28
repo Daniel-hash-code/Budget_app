@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoomieBudget | Personal Expenses</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app-container pe-app-container" id="appContainer">
+
+        <!--Shared Sidebar -->
+        <div id="sidebarContainer"></div>
+            
+        <!-- Main Content -->
+        <main class="pe-main-content">
+            <header class="topbar">
+                <div class="topbar-left">                    
+                    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="true" title="Toggle navigation">
+                        ☰
+                    </button>
+                    <h2 id="pageTitle">Personal Expenses</h2>
+                </div>
+                <div class="profile">
+                    <span>Welcome!</span>
+                </div>  
+            </header>
+
+            <div class="pe-page-intro">
+                <div>
+                    <h1 id="welcomeTitle">Personal Expenses💸</h1>
+                    <p class="pe-subtitle">
+                        Track and manage the expenses you incur individually.
+                    </p>
+                </div>
+
+                <button class="pe-primary-btn" id="peAddExpenseBtn">
+                    + Add Expense
+                </button>
+            </div>
+
+            <!-- Summary Cards -->
+            <section class="pe-summary-grid">
+
+                <article class="pe-summary-card">
+                    <div class="pe-summary-top">
+                        <span>Total Personal Expenses</span>
+                        <span class="pe-summary-icon">KSh</span>
+                    </div>
+                    <h2 id="peTotalExpenses">KSh 0.00</h2>
+                    <p>All recorded personal expenses</p>
+                </article>
+
+                <article class="pe-summary-card">
+                    <div class="pe-summary-top">
+                        <span>This Month</span>
+                        <span class="pe-summary-icon">↗</span>
+                    </div>
+                    <h2 id="peMonthlyExpenses">KSh 0.00</h2>
+                    <p>Personal spending this month</p>
+                </article>
+
+                <article class="pe-summary-card">
+                    <div class="pe-summary-top">
+                        <span>Transactions</span>
+                        <span class="pe-summary-icon">#</span>
+                    </div>
+                    <h2 id="peTransactionCount">0</h2>
+                    <p>Recorded personal transactions</p>
+                </article>
+
+                <article class="pe-summary-card">
+                    <div class="pe-summary-top">
+                        <span>Average Expense</span>
+                        <span class="pe-summary-icon">÷</span>
+                    </div>
+                    <h2 id="peAverageExpense">KSh 0.00</h2>
+                    <p>Average amount per transaction</p>
+                </article>
+
+            </section>
+
+            <!-- Expense Management -->
+            <section class="pe-expenses-section">
+
+                <div class="pe-section-header">
+                    <div>
+                        <h2>Expense History</h2>
+                        <p>View, search and manage your personal transactions.</p>
+                    </div>
+                </div>
+
+                <!-- Search and Filters -->
+                <div class="pe-filter-bar">
+
+                    <div class="pe-search-wrapper">
+                        <span>⌕</span>
+                        <input
+                            type="search"
+                            id="peSearchInput"
+                            placeholder="Search expenses..."
+                        >
+                    </div>
+
+                    <select id="peCategoryFilter">
+                        <option value="all">All Categories</option>
+                    </select>
+
+                    <select id="peDateFilter">
+                        <option value="all">All Time</option>
+                        <option value="today">Today</option>
+                        <option value="week">Last 7 Days</option>
+                        <option value="month">This Month</option>
+                    </select>
+
+                    <button class="pe-secondary-btn" id="peClearFilters">
+                        Clear Filters
+                    </button>
+
+                </div>
+
+                <!-- Expense Table -->
+                <div class="pe-table-container">
+                    <table class="pe-expenses-table">
+                        <thead>
+                            <tr>
+                                <th>Expense</th>
+                                <th>Category</th>
+                                <th>Date</th>
+                                <th>Payment Method</th>
+                                <th>Amount</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="peExpenseTableBody">
+                            <!-- Generated by JavaScript -->
+                        </tbody>
+                    </table>
+
+                    <div class="pe-empty-state" id="peEmptyState">
+                        <div class="pe-empty-icon">↗</div>
+                        <h3>No personal expenses yet</h3>
+                        <p>
+                            Start tracking your individual spending by adding
+                            your first expense.
+                        </p>
+                        <button class="pe-primary-btn" id="peEmptyAddBtn">
+                            + Add Your First Expense
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pe-table-footer">
+                    <span id="peShowingCount">Showing 0 expenses</span>
+                    <span>Amounts displayed in Kenyan Shillings (KES)</span>
+                </div>
+
+            </section>
+        </main>
+    </div>
+
+    <!-- Add / Edit Expense Modal -->
+    <div class="pe-modal-overlay" id="peExpenseModal">
+        <div class="pe-modal">
+
+            <div class="pe-modal-header">
+                <div>
+                    <h2 id="peModalTitle">Add Personal Expense</h2>
+                    <p>Enter the details of your transaction.</p>
+                </div>
+
+                <button type="button" class="pe-modal-close" id="peCloseModal">
+                    &times;
+                </button>
+            </div>
+
+            <form id="peExpenseForm">
+
+                <div class="pe-form-group">
+                    <label for="peDescription">Expense Description</label>
+                    <input
+                        type="text"
+                        id="peDescription"
+                        maxlength="80"
+                        placeholder="e.g. Lunch, Bus fare, Shopping"
+                        required
+                    >
+                </div>
+
+                <div class="pe-form-row">
+                    <div class="pe-form-group">
+                        <label for="peAmount">Amount (KSh)</label>
+                        <input
+                            type="number"
+                            id="peAmount"
+                            min="0.01"
+                            step="0.01"
+                            placeholder="0.00"
+                            required
+                        >
+                    </div>
+
+                    <div class="pe-form-group">
+                        <label for="peCategory">Category</label>
+                        <select id="peCategory" required>
+                            <option value="">Select Category</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="pe-form-row">
+                    <div class="pe-form-group">
+                        <label for="peDate">Expense Date</label>
+                        <input type="date" id="peDate" required>
+                    </div>
+
+                    <div class="pe-form-group">
+                        <label for="pePaymentMethod">Payment Method</label>
+                        <select id="pePaymentMethod" required>
+                            <option value="">Select Method</option>
+                            <option value="Cash">Cash</option>
+                            <option value="M-Pesa">M-Pesa</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                            <option value="Debit Card">Debit Card</option>
+                            <option value="Credit Card">Credit Card</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="pe-form-group">
+                    <label for="peNotes">Additional Notes (Optional)</label>
+                    <textarea
+                        id="peNotes"
+                        rows="3"
+                        maxlength="300"
+                        placeholder="Add any additional information..."
+                    ></textarea>
+                </div>
+
+                <p class="pe-form-message" id="peFormMessage"></p>
+
+                <div class="pe-modal-actions">
+                    <button type="button" class="pe-secondary-btn" id="peCancelModal">
+                        Cancel
+                    </button>
+                    <button type="submit" class="pe-primary-btn" id="peSaveExpenseBtn">
+                        Save Expense
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

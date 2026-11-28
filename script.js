@@ -368,94 +368,118 @@ if (periodFilter) {
 }
 
 
+
 // ======================================
-// SIDEBAR AND MULTI-PAGE NAVIGATION
+// SHARED SIDEBAR AND MULTI-PAGE NAVIGATION
 // ======================================
+async function loadSharedSidebar() {
+    const sidebarContainer = document.getElementById("sidebarContainer");
 
-const appContainer = document.getElementById("appContainer");
-const menuToggle = document.getElementById("menuToggle");
-const navigationLinks = document.querySelectorAll(".nav-link");
+    // Stop if this page does not use the shared sidebar.
+    if (!sidebarContainer) return;
+    try {
+        const response = await fetch("sidebar.html");
+        if (!response.ok) {
+            throw new Error(`Sidebar could not be loaded: ${response.status}`);
+        }
 
-// --------------------------------------
-// RESTORE SIDEBAR STATE
-// --------------------------------------
+        sidebarContainer.innerHTML = await response.text();
+        initializeSidebar();
 
-if (appContainer) {
-  const savedSidebarState = localStorage.getItem(
-    "roomieSidebarCollapsed"
-  );
+    } catch (error) {
+        console.error("Shared sidebar error:", error);
 
-  // Default to collapsed if no preference exists.
-  if (savedSidebarState === null || savedSidebarState === "true") {
-    appContainer.classList.add("sidebar-collapsed");
-  } else {
-    appContainer.classList.remove("sidebar-collapsed");
-  }
+        sidebarContainer.innerHTML = `
+            <p style="padding: 20px; color: #e74c3c;">
+                Navigation could not be loaded. Please refresh the page.
+            </p>
+        `;
+    }
 }
 
-// --------------------------------------
-// SIDEBAR EXPAND AND COLLAPSE
-// --------------------------------------
 
-if (appContainer && menuToggle) {
-  const initiallyExpanded =
-    !appContainer.classList.contains("sidebar-collapsed");
+// ======================================
+// SIDEBAR INITIALIZATION
+// ======================================
 
-  menuToggle.setAttribute("aria-expanded", initiallyExpanded);
-  menuToggle.setAttribute(
-    "aria-label",
-    initiallyExpanded ? "Collapse navigation" : "Expand navigation"
-  );
+function initializeSidebar() {
+    const appContainer = document.getElementById("appContainer");
+    const menuToggle = document.getElementById("menuToggle");
+    const navigationLinks = document.querySelectorAll("#sidebarContainer .nav-link");
 
-  menuToggle.addEventListener("click", function () {
-    appContainer.classList.toggle("sidebar-collapsed");
+    if (!appContainer || !menuToggle) {
+        console.error("Sidebar controls could not be found.");
+        return;
+    }
 
-    const isExpanded =
-      !appContainer.classList.contains("sidebar-collapsed");
+    // RESTORE SIDEBAR STATE
+    const savedSidebarState = localStorage.getItem("roomieSidebarCollapsed");
 
-    // Remember the user's sidebar preference.
-    localStorage.setItem("roomieSidebarCollapsed", !isExpanded);
+    if (savedSidebarState === null || savedSidebarState === "true") {
+        appContainer.classList.add("sidebar-collapsed");
+    } else {
+        appContainer.classList.remove("sidebar-collapsed");
+    }
 
-    menuToggle.setAttribute("aria-expanded", isExpanded);
-    menuToggle.setAttribute(
-      "aria-label",
-      isExpanded ? "Collapse navigation" : "Expand navigation"
-    );
-  });
+    // UPDATE ACCESSIBILITY ATTRIBUTES
+    function updateToggleAttributes() {
+        const isExpanded = !appContainer.classList.contains("sidebar-collapsed");
+
+        menuToggle.setAttribute("aria-expanded", isExpanded);
+        menuToggle.setAttribute( "aria-label",
+            isExpanded ? "Collapse navigation" : "Expand navigation"
+        );
+
+        menuToggle.setAttribute("title",
+            isExpanded ? "Collapse navigation" : "Expand navigation"
+        );
+    }
+
+    updateToggleAttributes();
+
+
+    // EXPAND AND COLLAPSE SIDEBAR
+    menuToggle.addEventListener("click", function () {
+        appContainer.classList.toggle("sidebar-collapsed");
+
+        const isCollapsed = appContainer.classList.contains("sidebar-collapsed");
+
+        localStorage.setItem("roomieSidebarCollapsed",String(isCollapsed));
+
+        updateToggleAttributes();
+    });
+
+
+    // HIGHLIGHT CURRENT PAGE
+    const currentPage = window.location.pathname.split("/").pop() || "index.html";
+
+    navigationLinks.forEach(function (link) {
+        const iconElement = link.querySelector("span");
+
+        const linkLabel = link.textContent
+            .replace(iconElement ? iconElement.textContent : "", "")
+            .trim();
+
+        link.setAttribute("data-tooltip", linkLabel);
+
+        const linkPage = new URL(
+            link.href,
+            window.location.href
+        ).pathname.split("/").pop();
+
+        if (linkPage === currentPage) {
+            link.classList.add("active");
+            link.setAttribute("aria-current", "page");
+        } else {
+            link.classList.remove("active");
+            link.removeAttribute("aria-current");
+        }
+    });
 }
 
-// --------------------------------------
-// HIGHLIGHT THE CURRENT PAGE
-// --------------------------------------
+// LOAD THE SHARED SIDEBAR
+loadSharedSidebar();
 
-// Get the filename of the page currently open.
-const currentPage =
-  window.location.pathname.split("/").pop() || "index.html";
-
-navigationLinks.forEach(function (link) {
-  // Set a tooltip using the link's visible text.
-  const labelElement = link.cloneNode(true);
-  const iconElement = labelElement.querySelector("span");
-
-  if (iconElement) {
-    iconElement.remove();
-  }
-
-  link.setAttribute("data-tooltip", labelElement.textContent.trim());
-
-  // Compare the link's destination with the current page.
-  const linkPage = new URL(link.href, window.location.href)
-    .pathname.split("/")
-    .pop();
-
-  if (linkPage === currentPage) {
-    link.classList.add("active");
-    link.setAttribute("aria-current", "page");
-  } else {
-    link.classList.remove("active");
-    link.removeAttribute("aria-current");
-  }
-});
 
 
 // ======================================
@@ -1879,3 +1903,578 @@ backToTopButton.addEventListener("click", function () {
     behavior: "smooth",
   });
 });
+
+
+/* =========================================
+   PERSONAL EXPENSES FUNCTIONALITY
+========================================= */
+
+(function () {
+    const STORAGE_KEY = "roomieExpenses";
+    const CATEGORY_KEY = "roomieCategories";
+
+    const page = document.querySelector(".pe-app-container");
+
+    // Do not run this functionality on other pages.
+    if (!page) return;
+
+    const elements = {
+        addButton: document.getElementById("peAddExpenseBtn"),
+        emptyAddButton: document.getElementById("peEmptyAddBtn"),
+        modal: document.getElementById("peExpenseModal"),
+        closeModal: document.getElementById("peCloseModal"),
+        cancelModal: document.getElementById("peCancelModal"),
+        form: document.getElementById("peExpenseForm"),
+        modalTitle: document.getElementById("peModalTitle"),
+        description: document.getElementById("peDescription"),
+        amount: document.getElementById("peAmount"),
+        category: document.getElementById("peCategory"),
+        date: document.getElementById("peDate"),
+        paymentMethod: document.getElementById("pePaymentMethod"),
+        notes: document.getElementById("peNotes"),
+        message: document.getElementById("peFormMessage"),
+        saveButton: document.getElementById("peSaveExpenseBtn"),
+        search: document.getElementById("peSearchInput"),
+        categoryFilter: document.getElementById("peCategoryFilter"),
+        dateFilter: document.getElementById("peDateFilter"),
+        clearFilters: document.getElementById("peClearFilters"),
+        tableBody: document.getElementById("peExpenseTableBody"),
+        emptyState: document.getElementById("peEmptyState"),
+        showingCount: document.getElementById("peShowingCount"),
+        totalExpenses: document.getElementById("peTotalExpenses"),
+        monthlyExpenses: document.getElementById("peMonthlyExpenses"),
+        transactionCount: document.getElementById("peTransactionCount"),
+        averageExpense: document.getElementById("peAverageExpense")
+    };
+
+    let expenses = loadExpenses();
+    let editingExpenseId = null;
+
+    // -------------------------------------
+    // STORAGE
+    // -------------------------------------
+
+    function loadExpenses() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+
+            if (Array.isArray(saved)) {
+                return saved;
+            }
+        } catch (error) {
+            console.error("Could not load expenses:", error);
+        }
+
+        return [];
+    }
+
+    function saveExpenses() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+        return true;
+    } catch (error) {
+        console.error("Could not save expenses:", error);
+        alert("Your expense could not be saved. Please check your browser storage.");
+        return false;
+    }
+}
+
+    function loadCategories() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(CATEGORY_KEY));
+            return Array.isArray(saved) ? saved : [];
+        } catch (error) {
+            console.error("Could not load categories:", error);
+            return [];
+        }
+    }
+
+    // -------------------------------------
+    // HELPERS
+    // -------------------------------------
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, character => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[character]);
+    }
+
+    function formatMoney(amount) {
+        return new Intl.NumberFormat("en-KE", {
+            style: "currency",
+            currency: "KES",
+            minimumFractionDigits: 2
+        }).format(Number(amount) || 0);
+    }
+
+    function getToday() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const day = String(now.getDate()).padStart(2, "0");
+
+        return `${year}-${month}-${day}`;
+    }
+
+    function formatDate(dateString) {
+        if (!dateString) return "—";
+
+        const date = new Date(dateString + "T00:00:00");
+
+        if (Number.isNaN(date.getTime())) return "—";
+
+        return date.toLocaleDateString("en-KE", {
+            day: "numeric",
+            month: "short",
+            year: "numeric"
+        });
+    }
+
+    function createId() {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+        }
+
+        return "expense-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    }
+
+    function getPersonalCategories() {
+        return loadCategories().filter(category => {
+            const type = String(category.type || "").toLowerCase();
+
+            return category.archived !== true &&
+                (type === "personal" || type === "both");
+        });
+    }
+
+    // -------------------------------------
+    // CATEGORY DROPDOWNS
+    // -------------------------------------
+
+    function renderCategories() {
+        const categories = getPersonalCategories();
+
+        const previousFormValue = elements.category.value;
+        const previousFilterValue = elements.categoryFilter.value;
+
+        elements.category.innerHTML =
+            '<option value="">Select Category</option>';
+
+        elements.categoryFilter.innerHTML =
+            '<option value="all">All Categories</option>';
+
+        categories.forEach(category => {
+            const option = document.createElement("option");
+
+            option.value = category.id;
+            option.textContent = category.name;
+
+            elements.category.appendChild(option);
+
+            const filterOption = document.createElement("option");
+
+            filterOption.value = category.id;
+            filterOption.textContent = category.name;
+
+            elements.categoryFilter.appendChild(filterOption);
+        });
+
+        if (categories.some(category => category.id === previousFormValue)) {
+            elements.category.value = previousFormValue;
+        }
+
+        if (
+            previousFilterValue === "all" ||
+            categories.some(category => category.id === previousFilterValue)
+        ) {
+            elements.categoryFilter.value = previousFilterValue;
+        }
+    }
+
+    function getCategoryName(categoryId) {
+        const category = loadCategories().find(item =>
+            item.id === categoryId
+        );
+
+        return category ? category.name : "Unavailable Category";
+    }
+
+    // -------------------------------------
+    // MODAL
+    // -------------------------------------
+
+    function openModal(expense = null) {
+        editingExpenseId = expense ? expense.id : null;
+
+        elements.form.reset();
+        elements.message.textContent = "";
+
+        renderCategories();
+
+        elements.modalTitle.textContent = expense
+            ? "Edit Personal Expense"
+            : "Add Personal Expense";
+
+        elements.saveButton.textContent = expense
+            ? "Update Expense"
+            : "Save Expense";
+
+        elements.date.value = expense ? expense.date : getToday();
+
+        if (expense) {
+            elements.description.value = expense.description;
+            elements.amount.value = expense.amount;
+            elements.category.value = expense.categoryId;
+            elements.paymentMethod.value = expense.paymentMethod;
+            elements.notes.value = expense.notes || "";
+        }
+
+        elements.modal.classList.add("active");
+        elements.description.focus();
+    }
+
+    function closeModal() {
+        elements.modal.classList.remove("active");
+        elements.form.reset();
+        elements.message.textContent = "";
+        editingExpenseId = null;
+    }
+
+    // -------------------------------------
+    // ADD / UPDATE EXPENSE
+    // -------------------------------------
+
+    function handleFormSubmit(event) {
+        event.preventDefault();
+
+        const description = elements.description.value.trim();
+        const amount = Number(elements.amount.value);
+        const categoryId = elements.category.value;
+        const date = elements.date.value;
+        const paymentMethod = elements.paymentMethod.value;
+        const notes = elements.notes.value.trim();
+
+        if (!description || description.length > 80) {
+            elements.message.textContent =
+                "Enter a valid expense description.";
+            return;
+        }
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            elements.message.textContent =
+                "Enter an amount greater than zero.";
+            return;
+        }
+
+        const selectedCategory = getPersonalCategories().find(category =>
+            category.id === categoryId
+        );
+
+        if (!selectedCategory) {
+            elements.message.textContent =
+                "Please select an available personal category.";
+            return;
+        }
+
+        if (!date || date > getToday()) {
+            elements.message.textContent =
+                "Please select a valid expense date.";
+            return;
+        }
+
+        if (!paymentMethod) {
+            elements.message.textContent =
+                "Please select a payment method.";
+            return;
+        }
+
+        const existingExpense = editingExpenseId
+            ? expenses.find(item => item.id === editingExpenseId)
+            : null;
+
+        const expense = {
+            id: editingExpenseId || createId(),
+            type: "personal",
+            description,
+            amount,
+            categoryId,
+            date,
+            paymentMethod,
+            notes,
+            createdAt: existingExpense?.createdAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+
+        if (editingExpenseId) {
+            expenses = expenses.map(item =>
+                item.id === editingExpenseId
+                    ? expense
+                    : item
+            );
+        } else {
+            expenses.push(expense);
+        }
+
+        if (saveExpenses()) {
+        closeModal();
+        renderExpenses();
+        }
+    }
+
+    // -------------------------------------
+    // FILTERING
+    // -------------------------------------
+
+    function getFilteredExpenses() {
+        const searchTerm = elements.search.value.trim().toLowerCase();
+        const categoryValue = elements.categoryFilter.value;
+        const dateValue = elements.dateFilter.value;
+
+        const today = getToday();
+        const now = new Date();
+
+        const firstDayOfMonth =
+            `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+
+        const sevenDaysAgo = new Date();
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+
+        const weekStart =
+            `${sevenDaysAgo.getFullYear()}-${String(sevenDaysAgo.getMonth() + 1).padStart(2, "0")}-${String(sevenDaysAgo.getDate()).padStart(2, "0")}`;
+
+        return expenses
+            .filter(expense => expense.type === "personal")
+            .filter(expense => {
+                const categoryName = getCategoryName(expense.categoryId);
+
+                const matchesSearch =
+                    expense.description.toLowerCase().includes(searchTerm) ||
+                    categoryName.toLowerCase().includes(searchTerm) ||
+                    (expense.notes || "").toLowerCase().includes(searchTerm);
+
+                const matchesCategory =
+                    categoryValue === "all" ||
+                    expense.categoryId === categoryValue;
+
+                let matchesDate = true;
+
+                if (dateValue === "today") {
+                    matchesDate = expense.date === today;
+                } else if (dateValue === "week") {
+                    matchesDate =
+                        expense.date >= weekStart &&
+                        expense.date <= today;
+                } else if (dateValue === "month") {
+                    matchesDate =
+                        expense.date >= firstDayOfMonth &&
+                        expense.date <= today;
+                }
+
+                return matchesSearch && matchesCategory && matchesDate;
+            })
+            .sort((a, b) => {
+                return b.date.localeCompare(a.date) ||
+                    String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+            });
+    }
+
+    // -------------------------------------
+    // SUMMARY CARDS
+    // -------------------------------------
+
+    function renderSummary() {
+        const personalExpenses = expenses.filter(expense =>
+            expense.type === "personal"
+        );
+
+        const total = personalExpenses.reduce(
+            (sum, expense) => sum + Number(expense.amount || 0),
+            0
+        );
+
+        const currentMonth = getToday().slice(0, 7);
+
+        const monthlyTotal = personalExpenses
+            .filter(expense => expense.date.startsWith(currentMonth))
+            .reduce(
+                (sum, expense) => sum + Number(expense.amount || 0),
+                0
+            );
+
+        const count = personalExpenses.length;
+
+        const average = count > 0 ? total / count : 0;
+
+        elements.totalExpenses.textContent = formatMoney(total);
+        elements.monthlyExpenses.textContent = formatMoney(monthlyTotal);
+        elements.transactionCount.textContent = count;
+        elements.averageExpense.textContent = formatMoney(average);
+    }
+
+    // -------------------------------------
+    // EXPENSE TABLE
+    // -------------------------------------
+
+    function renderExpenses() {
+        renderCategories();
+        renderSummary();
+
+        const filteredExpenses = getFilteredExpenses();
+
+        elements.tableBody.innerHTML = "";
+
+        if (filteredExpenses.length === 0) {
+            elements.emptyState.classList.add("visible");
+        } else {
+            elements.emptyState.classList.remove("visible");
+
+            filteredExpenses.forEach(expense => {
+                const row = document.createElement("tr");
+
+                row.innerHTML = `
+                    <td>
+                        <span class="pe-expense-description">
+                            ${escapeHTML(expense.description)}
+                        </span>
+                        ${expense.notes ? `
+                            <span class="pe-expense-notes">
+                                ${escapeHTML(expense.notes)}
+                            </span>
+                        ` : ""}
+                    </td>
+
+                    <td>
+                        <span class="pe-category-label">
+                            ${escapeHTML(getCategoryName(expense.categoryId))}
+                        </span>
+                    </td>
+
+                    <td>${formatDate(expense.date)}</td>
+
+                    <td>${escapeHTML(expense.paymentMethod)}</td>
+
+                    <td>
+                        <span class="pe-expense-amount">
+                            ${formatMoney(expense.amount)}
+                        </span>
+                    </td>
+
+                    <td>
+                        <div class="pe-action-buttons">
+                            <button
+                                type="button"
+                                class="pe-action-btn"
+                                data-action="edit"
+                                data-id="${escapeHTML(expense.id)}"
+                            >
+                                Edit
+                            </button>
+
+                            <button
+                                type="button"
+                                class="pe-action-btn pe-delete-btn"
+                                data-action="delete"
+                                data-id="${escapeHTML(expense.id)}"
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    </td>
+                `;
+
+                elements.tableBody.appendChild(row);
+            });
+        }
+
+        elements.showingCount.textContent =
+            `Showing ${filteredExpenses.length} of ${expenses.filter(item => item.type === "personal").length} expenses`;
+    }
+
+    // -------------------------------------
+    // EDIT / DELETE ACTIONS
+    // -------------------------------------
+
+    function handleTableAction(event) {
+        const button = event.target.closest("button[data-action]");
+
+        if (!button) return;
+
+        const expenseId = button.dataset.id;
+        const action = button.dataset.action;
+
+        const expense = expenses.find(item =>
+            item.id === expenseId && item.type === "personal"
+        );
+
+        if (!expense) return;
+
+        if (action === "edit") {
+            openModal(expense);
+        }
+
+        if (action === "delete") {
+            const confirmed = confirm(
+                `Are you sure you want to delete "${expense.description}"?`
+            );
+
+            if (!confirmed) return;
+
+            expenses = expenses.filter(item =>
+                item.id !== expenseId
+            );
+
+            saveExpenses();
+            renderExpenses();
+        }
+    }
+
+    // -------------------------------------
+    // EVENT LISTENERS
+    // -------------------------------------
+
+    elements.addButton.addEventListener("click", () => openModal());
+    elements.emptyAddButton.addEventListener("click", () => openModal());
+
+    elements.closeModal.addEventListener("click", closeModal);
+    elements.cancelModal.addEventListener("click", closeModal);
+
+    elements.modal.addEventListener("click", event => {
+        if (event.target === elements.modal) {
+            closeModal();
+        }
+    });
+
+    elements.form.addEventListener("submit", handleFormSubmit);
+    elements.tableBody.addEventListener("click", handleTableAction);
+
+    elements.search.addEventListener("input", renderExpenses);
+    elements.categoryFilter.addEventListener("change", renderExpenses);
+    elements.dateFilter.addEventListener("change", renderExpenses);
+
+    elements.clearFilters.addEventListener("click", () => {
+        elements.search.value = "";
+        elements.categoryFilter.value = "all";
+        elements.dateFilter.value = "all";
+
+        renderExpenses();
+    });
+
+    // Refresh the category options if categories change in another tab.
+    window.addEventListener("storage", event => {
+        if (event.key === CATEGORY_KEY || event.key === STORAGE_KEY) {
+            expenses = loadExpenses();
+            renderExpenses();
+        }
+    });
+
+    // -------------------------------------
+    // INITIALISE PAGE
+    // -------------------------------------
+
+    renderExpenses();
+
+})();
