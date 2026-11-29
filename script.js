@@ -2478,3 +2478,993 @@ backToTopButton.addEventListener("click", function () {
     renderExpenses();
 
 })();
+
+
+/* =========================================
+   ROOMIEBUDGET - HOUSEHOLDS & ROOMMATES
+========================================= */
+(function () {
+    const HOUSEHOLDS_KEY = "roomieHouseholds";
+    const ROOMMATES_KEY = "roomieRoommates";
+    const SELECTED_HOUSEHOLD_KEY = "roomieSelectedHousehold";
+
+    // Only run this functionality on households.html.
+    if (!document.querySelector(".hh-app-container")) return;
+
+    // --------------------------------
+    // ELEMENT REFERENCES
+    // --------------------------------
+    const el = {
+        totalRoommates: document.getElementById("hhTotalRoommates"),
+        activeMembers: document.getElementById("hhActiveMembers"),
+        totalHouseholds: document.getElementById("hhTotalHouseholds"),
+        activeHouseholds: document.getElementById("hhActiveHouseholds"),
+        householdSelector: document.getElementById("hhHouseholdSelector"),
+
+        noHouseholdSelected: document.getElementById("hhNoHouseholdSelected"),
+        selectedDetails: document.getElementById("hhSelectedDetails"),
+        selectedName: document.getElementById("hhSelectedName"),
+        selectedLocation: document.getElementById("hhSelectedLocation"),
+        selectedStatus: document.getElementById("hhSelectedStatus"),
+        selectedRoom: document.getElementById("hhSelectedRoom"),
+        selectedRoommates: document.getElementById("hhSelectedRoommates"),
+        selectedActiveMembers: document.getElementById("hhSelectedActiveMembers"),
+        selectedDate: document.getElementById("hhSelectedDate"),
+
+        viewSelectedBtn: document.getElementById("hhViewSelectedBtn"),
+        editSelectedBtn: document.getElementById("hhEditSelectedBtn"),
+        archiveSelectedBtn: document.getElementById("hhArchiveSelectedBtn"),
+
+        householdSearch: document.getElementById("hhHouseholdSearch"),
+        householdStatusFilter: document.getElementById("hhHouseholdStatusFilter"),
+        householdList: document.getElementById("hhHouseholdList"),
+        householdEmpty: document.getElementById("hhHouseholdEmpty"),
+
+        roommateSearch: document.getElementById("hhRoommateSearch"),
+        roommateStatusFilter: document.getElementById("hhRoommateStatusFilter"),
+        roommateTableBody: document.getElementById("hhRoommateTableBody"),
+        roommateEmpty: document.getElementById("hhRoommateEmpty"),
+        roommateCount: document.getElementById("hhRoommateCount"),
+        roommateSubtitle: document.getElementById("hhRoommatePanelSubtitle"),
+
+        addHouseholdBtn: document.getElementById("hhAddHouseholdBtn"),
+        panelAddHouseholdBtn: document.getElementById("hhPanelAddHouseholdBtn"),
+        emptyCreateBtn: document.getElementById("hhEmptyCreateBtn"),
+        listCreateBtn: document.getElementById("hhListCreateBtn"),
+
+        addRoommateBtn: document.getElementById("hhAddRoommateBtn"),
+        emptyAddRoommateBtn: document.getElementById("hhEmptyAddRoommateBtn"),
+
+        householdModal: document.getElementById("hhHouseholdModal"),
+        householdForm: document.getElementById("hhHouseholdForm"),
+        householdModalTitle: document.getElementById("hhHouseholdModalTitle"),
+        householdName: document.getElementById("hhHouseholdName"),
+        roomNumber: document.getElementById("hhRoomNumber"),
+        householdLocation: document.getElementById("hhHouseholdLocation"),
+        householdStatus: document.getElementById("hhHouseholdStatus"),
+        householdFormMessage: document.getElementById("hhHouseholdFormMessage"),
+        saveHouseholdBtn: document.getElementById("hhSaveHousehold"),
+
+        roommateModal: document.getElementById("hhRoommateModal"),
+        roommateForm: document.getElementById("hhRoommateForm"),
+        roommateModalTitle: document.getElementById("hhRoommateModalTitle"),
+        roommateName: document.getElementById("hhRoommateName"),
+        roommateEmail: document.getElementById("hhRoommateEmail"),
+        roommatePhone: document.getElementById("hhRoommatePhone"),
+        roommateStatus: document.getElementById("hhRoommateStatus"),
+        roommateFormMessage: document.getElementById("hhRoommateFormMessage"),
+        saveRoommateBtn: document.getElementById("hhSaveRoommate"),
+
+        detailsModal: document.getElementById("hhDetailsModal"),
+        detailsTitle: document.getElementById("hhDetailsTitle"),
+        detailsSubtitle: document.getElementById("hhDetailsSubtitle"),
+        detailsContent: document.getElementById("hhDetailsContent")
+    };
+
+    // ----------------------------
+    // APPLICATION STATE
+    // ----------------------------
+    let households = loadData(HOUSEHOLDS_KEY);
+    let roommates = loadData(ROOMMATES_KEY);
+    let selectedHouseholdId = localStorage.getItem(SELECTED_HOUSEHOLD_KEY) || "";
+    let editingHouseholdId = null;
+    let editingRoommateId = null;
+
+    // ----------------------------
+    // STORAGE FUNCTIONS
+    // ----------------------------
+    function loadData(key) {
+        try {
+            const saved = JSON.parse(localStorage.getItem(key));
+            return Array.isArray(saved) ? saved : [];
+        } catch (error) {
+            console.error(`Could not load ${key}:`, error);
+            return [];
+        }
+    }
+
+    function saveData(key, data) {
+        try {
+            localStorage.setItem(key, JSON.stringify(data));
+            return true;
+        } catch (error) {
+            console.error(`Could not save ${key}:`, error);
+            alert("Your changes could not be saved. Check your browser storage.");
+            return false;
+        }
+    }
+
+    function saveSelectedHousehold() {
+        try {
+            if (selectedHouseholdId) {
+                localStorage.setItem(SELECTED_HOUSEHOLD_KEY, selectedHouseholdId
+                );
+            } else {
+                localStorage.removeItem(SELECTED_HOUSEHOLD_KEY);
+            }
+        } catch (error) {
+            console.error("Could not save selected household:", error);
+        }
+    }
+
+    // --------------------------
+    // GENERAL HELPERS
+    // --------------------------
+    function createId() {
+        if (
+            window.crypto &&
+            typeof window.crypto.randomUUID === "function"
+        ) {
+            return window.crypto.randomUUID();
+        }
+
+        return "hh-" + Date.now() + "-" +
+            Math.random().toString(16).slice(2);
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, character => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[character]);
+    }
+
+    function formatDate(dateString) {
+        if (!dateString) return "—";
+
+        const date = new Date(dateString);
+
+        if (Number.isNaN(date.getTime())) return "—";
+
+        return date.toLocaleDateString("en-KE", {
+            day: "numeric",
+            month: "short",
+            year: "numeric"
+        });
+    }
+
+    function getSelectedHousehold() {
+        return households.find(
+            household => household.id === selectedHouseholdId
+        ) || null;
+    }
+
+    function getHouseholdRoommates(householdId) {
+        return roommates.filter(
+            roommate => roommate.householdId === householdId
+        );
+    }
+
+    function getActiveRoommates(householdId) {
+        return getHouseholdRoommates(householdId).filter(
+            roommate => roommate.status === "active"
+        );
+    }
+
+    function showModal(modal) {
+        modal.classList.add("active");
+    }
+
+    function hideModal(modal) {
+        modal.classList.remove("active");
+    }
+
+    // -------------------------
+    // OVERVIEW SUMMARY
+    // -------------------------
+    function renderOverview() {
+        const activeHouseholdIds = new Set(
+            households
+                .filter(household => household.status === "active")
+                .map(household => household.id)
+        );
+
+        const activeMembers = roommates.filter(roommate =>
+            roommate.status === "active" &&
+            activeHouseholdIds.has(roommate.householdId)
+        );
+
+        el.totalRoommates.textContent = roommates.length;
+        el.activeMembers.textContent = activeMembers.length;
+        el.totalHouseholds.textContent = households.length;
+
+        el.activeHouseholds.textContent = households.filter(
+            household => household.status === "active"
+        ).length;
+    }
+
+    // --------------------------
+    // HOUSEHOLD SELECTOR
+    // --------------------------
+    function renderHouseholdSelector() {
+        const previousValue = selectedHouseholdId;
+
+        el.householdSelector.innerHTML = '<option value="">Select a household</option>';
+
+        const sortedHouseholds = [...households].sort((a, b) =>
+            String(b.createdAt || "").localeCompare(
+                String(a.createdAt || "")
+            )
+        );
+
+        sortedHouseholds.forEach(household => {
+            const option = document.createElement("option");
+
+            option.value = household.id;
+            option.textContent = `${household.name} — Room ${household.roomNumber}` + (household.status === "archived" ? " (Archived)" : "");
+
+            el.householdSelector.appendChild(option);
+        });
+
+        if (households.some(item => item.id === previousValue)) {
+            selectedHouseholdId = previousValue;
+        } else {
+            const firstActive = households.find(
+                household => household.status === "active"
+            );
+
+            selectedHouseholdId = firstActive?.id || households[0]?.id || "";
+        }
+
+        el.householdSelector.value = selectedHouseholdId;
+        saveSelectedHousehold();
+    }
+
+    // ---------------------------------
+    // SELECTED HOUSEHOLD SUMMARY
+    // ---------------------------------
+    function renderSelectedHousehold() {
+        const household = getSelectedHousehold();
+
+        if (!household) {
+            el.noHouseholdSelected.hidden = false;
+            el.selectedDetails.hidden = true;
+
+            el.addRoommateBtn.disabled = true;
+            el.roommateSubtitle.textContent =
+                "Select a household to view its roommates.";
+
+            renderRoommates();
+            return;
+        }
+
+        el.noHouseholdSelected.hidden = true;
+        el.selectedDetails.hidden = false;
+
+        const householdMembers = getHouseholdRoommates(household.id);
+        const activeMembers = getActiveRoommates(household.id);
+
+        el.selectedName.textContent = household.name;
+        el.selectedLocation.textContent = household.location;
+        el.selectedRoom.textContent = household.roomNumber;
+        el.selectedRoommates.textContent = householdMembers.length;
+        el.selectedActiveMembers.textContent = activeMembers.length;
+        el.selectedDate.textContent = formatDate(household.createdAt);
+
+        el.selectedStatus.textContent = household.status === "active" ? "Active" : "Archived";
+        el.selectedStatus.className = `hh-status-badge ${household.status}`;
+        el.addRoommateBtn.disabled = household.status !== "active";
+        el.roommateSubtitle.textContent = household.status === "active"
+                ? `Roommates in ${household.name}.`
+                : "This household is archived. You can view its existing roommates.";
+
+        el.archiveSelectedBtn.textContent = household.status === "archived"
+                ? "Already Archived"
+                : "Archive Household";
+
+        el.archiveSelectedBtn.disabled = household.status === "archived";
+
+        renderRoommates();
+    }
+
+    // -----------------------
+    // HOUSEHOLD LIST
+    // -----------------------
+    function renderHouseholds() {
+        const searchTerm =
+            el.householdSearch.value.trim().toLowerCase();
+
+        const statusFilter = el.householdStatusFilter.value;
+        const filteredHouseholds = households
+            .filter(household => {
+                const matchesSearch = household.name.toLowerCase().includes(searchTerm) ||
+                    household.roomNumber.toLowerCase().includes(searchTerm) ||
+                    household.location.toLowerCase().includes(searchTerm);
+
+                const matchesStatus = statusFilter === "all" || household.status === statusFilter;
+
+                return matchesSearch && matchesStatus;
+            })
+            .sort((a, b) =>
+                String(b.createdAt || "").localeCompare(
+                    String(a.createdAt || "")
+                )
+            );
+
+        el.householdList.innerHTML = "";
+
+        if (filteredHouseholds.length === 0) {
+            el.householdEmpty.classList.add("visible");
+            return;
+        }
+
+        el.householdEmpty.classList.remove("visible");
+
+        filteredHouseholds.forEach(household => {
+            const memberCount = getHouseholdRoommates(household.id).length;
+
+            const item = document.createElement("article");
+
+            item.className = "hh-household-item" + (household.id === selectedHouseholdId ? " selected" : "");
+
+            item.innerHTML = `
+                <div class="hh-household-item-top">
+                    <div>
+                        <h3>${escapeHTML(household.name)}</h3>
+                        <p>
+                            ${escapeHTML(household.location)}
+                        </p>
+                    </div>
+
+                    <span class="hh-status-badge ${household.status}">
+                        ${household.status === "active" ? "Active" : "Archived"}
+                    </span>
+                </div>
+
+                <div class="hh-household-item-meta">
+                    <span>Room: ${escapeHTML(household.roomNumber)}</span>
+                    <span>${memberCount} roommate(s)</span>
+                    <span>Created: ${formatDate(household.createdAt)}</span>
+                </div>
+
+                <div class="hh-household-item-actions">
+                    <button type="button" class="hh-item-action" data-action="select" data-id="${escapeHTML(household.id)}">
+                        Select
+                    </button>
+
+                    <button type="button" class="hh-item-action" data-action="view" data-id="${escapeHTML(household.id)}">
+                        View
+                    </button>
+
+                    <button type="button"                        class="hh-item-action" data-action="edit" data-id="${escapeHTML(household.id)}" >
+                        Edit
+                    </button>
+
+                    ${
+                        household.status === "active"
+                            ? `
+                                <button type="button" class="hh-item-action archive" data-action="archive" data-id="${escapeHTML(household.id)}">
+                                    Archive
+                                </button>
+                            `
+                            : ""
+                    }
+                </div>
+            `;
+
+            el.householdList.appendChild(item);
+        });
+    }
+
+    // --------------------
+    // ROOMMATE LIST
+    // --------------------
+
+    function renderRoommates() {
+        const household = getSelectedHousehold();
+
+        el.roommateTableBody.innerHTML = "";
+
+        if (!household) {
+            el.roommateEmpty.classList.add("visible");
+            el.roommateCount.textContent = "Showing 0 roommates";
+            return;
+        }
+
+        const searchTerm = el.roommateSearch.value.trim().toLowerCase();
+        const statusFilter = el.roommateStatusFilter.value;
+        const householdMembers = getHouseholdRoommates(household.id);
+        const filteredRoommates = householdMembers
+            .filter(roommate => {
+                const matchesSearch =
+                    roommate.fullName.toLowerCase().includes(searchTerm) ||
+                    (roommate.email || "").toLowerCase().includes(searchTerm) ||
+                    (roommate.phone || "").toLowerCase().includes(searchTerm);
+
+                const matchesStatus = statusFilter === "all" || roommate.status === statusFilter;
+
+                return matchesSearch && matchesStatus;
+            })
+            .sort((a, b) =>
+                a.fullName.localeCompare(b.fullName)
+            );
+
+        if (filteredRoommates.length === 0) {
+            el.roommateEmpty.classList.add("visible");
+        } else {
+            el.roommateEmpty.classList.remove("visible");
+
+            filteredRoommates.forEach(roommate => {
+                const row = document.createElement("tr");
+
+                row.innerHTML = `
+                    <td>
+                        <span class="hh-roommate-name">
+                            ${escapeHTML(roommate.fullName)}
+                        </span>
+
+                        <span class="hh-roommate-email">
+                            ${escapeHTML(roommate.email || "No email provided")}
+                        </span>
+                    </td>
+
+                    <td>
+                        ${escapeHTML(roommate.phone || "—")}
+                    </td>
+
+                    <td>
+                        <span class="hh-member-status ${roommate.status}">
+                            ${roommate.status === "active" ? "Active" : "Inactive"}
+                        </span>
+                    </td>
+
+                    <td>
+                        <div class="hh-roommate-actions">
+
+                            <button type="button" class="hh-item-action" data-action="view" data-id="${escapeHTML(roommate.id)}" >
+                                View
+                            </button>
+
+                            <button type="button" class="hh-item-action"data-action="edit" data-id="${escapeHTML(roommate.id)}">
+                                Edit
+                            </button>
+
+                        </div>
+                    </td>
+                `;
+
+                el.roommateTableBody.appendChild(row);
+            });
+        }
+
+        el.roommateCount.textContent =
+            `Showing ${filteredRoommates.length} of ${householdMembers.length} roommates`;
+    }
+
+    // ----------------------------
+    // RENDER EVERYTHING
+    // ----------------------------
+    function renderAll() {
+        renderOverview();
+        renderHouseholdSelector();
+        renderHouseholds();
+        renderSelectedHousehold();
+    }
+
+    // --------------------------
+    // HOUSEHOLD MODAL
+    // --------------------------
+
+    function openHouseholdModal(household = null) {
+        editingHouseholdId = household ? household.id : null;
+
+        el.householdForm.reset();
+        el.householdFormMessage.textContent = "";
+
+        el.householdModalTitle.textContent =
+            household ? "Edit Household" : "Create Household";
+
+        el.saveHouseholdBtn.textContent =
+            household ? "Save Changes" : "Create Household";
+
+        if (household) {
+            el.householdName.value = household.name;
+            el.roomNumber.value = household.roomNumber;
+            el.householdLocation.value = household.location;
+            el.householdStatus.value = household.status;
+        } else {
+            el.householdStatus.value = "active";
+        }
+
+        showModal(el.householdModal);
+        el.householdName.focus();
+    }
+
+    function closeHouseholdModal() {
+        hideModal(el.householdModal);
+        el.householdForm.reset();
+        el.householdFormMessage.textContent = "";
+        editingHouseholdId = null;
+    }
+
+    // -----------------------------------------
+    // CREATE / UPDATE HOUSEHOLD
+    // -----------------------------------------
+
+    el.householdForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+
+        const name = el.householdName.value.trim();
+        const roomNumber = el.roomNumber.value.trim();
+        const location = el.householdLocation.value.trim();
+        const status = el.householdStatus.value;
+
+        if (!name || !roomNumber || !location) {
+            el.householdFormMessage.textContent =
+                "Please complete all required fields.";
+            return;
+        }
+
+        const existingHousehold = editingHouseholdId
+            ? households.find(item => item.id === editingHouseholdId)
+            : null;
+
+        const household = {
+            id: editingHouseholdId || createId(),
+            name,
+            roomNumber,
+            location,
+            status,
+            createdAt:
+                existingHousehold?.createdAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+
+        let updatedHouseholds;
+
+        if (editingHouseholdId) {
+            updatedHouseholds = households.map(item =>
+                item.id === editingHouseholdId ? household : item
+            );
+        } else {
+            updatedHouseholds = [...households, household];
+        }
+
+        if (!saveData(HOUSEHOLDS_KEY, updatedHouseholds)) return;
+
+        households = updatedHouseholds;
+        selectedHouseholdId = household.id;
+
+        saveSelectedHousehold();
+        closeHouseholdModal();
+        renderAll();
+    });
+
+    // -----------------------------------------
+    // ROOMMATE MODAL
+    // -----------------------------------------
+
+    function openRoommateModal(roommate = null) {
+        const household = getSelectedHousehold();
+
+        if (!household) {
+            alert("Select a household first.");
+            return;
+        }
+
+        if (!roommate && household.status !== "active") {
+            alert("You cannot add roommates to an archived household.");
+            return;
+        }
+
+        editingRoommateId = roommate ? roommate.id : null;
+
+        el.roommateForm.reset();
+        el.roommateFormMessage.textContent = "";
+
+        el.roommateModalTitle.textContent =
+            roommate ? "Edit Roommate" : "Add Roommate";
+
+        el.saveRoommateBtn.textContent =
+            roommate ? "Save Changes" : "Add Roommate";
+
+        if (roommate) {
+            el.roommateName.value = roommate.fullName;
+            el.roommateEmail.value = roommate.email || "";
+            el.roommatePhone.value = roommate.phone || "";
+            el.roommateStatus.value = roommate.status;
+        } else {
+            el.roommateStatus.value = "active";
+        }
+
+        showModal(el.roommateModal);
+        el.roommateName.focus();
+    }
+
+    function closeRoommateModal() {
+        hideModal(el.roommateModal);
+        el.roommateForm.reset();
+        el.roommateFormMessage.textContent = "";
+        editingRoommateId = null;
+    }
+
+    // -----------------------------------------
+    // CREATE / UPDATE ROOMMATE
+    // -----------------------------------------
+
+    el.roommateForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+
+        const household = getSelectedHousehold();
+
+        if (!household) {
+            el.roommateFormMessage.textContent =
+                "Select a household first.";
+            return;
+        }
+
+        if (household.status !== "active" && !editingRoommateId) {
+            el.roommateFormMessage.textContent =
+                "This household is archived.";
+            return;
+        }
+
+        const fullName = el.roommateName.value.trim();
+        const email = el.roommateEmail.value.trim();
+        const phone = el.roommatePhone.value.trim();
+        const status = el.roommateStatus.value;
+
+        if (!fullName) {
+            el.roommateFormMessage.textContent =
+                "Please enter the roommate's full name.";
+            return;
+        }
+
+        const existingRoommate = editingRoommateId
+            ? roommates.find(item => item.id === editingRoommateId)
+            : null;
+
+        if (
+            existingRoommate &&
+            existingRoommate.householdId !== household.id
+        ) {
+            el.roommateFormMessage.textContent =
+                "This roommate does not belong to the selected household.";
+            return;
+        }
+
+        const roommate = {
+            id: editingRoommateId || createId(),
+            householdId: household.id,
+            fullName,
+            email,
+            phone,
+            status,
+            createdAt:
+                existingRoommate?.createdAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+
+        let updatedRoommates;
+
+        if (editingRoommateId) {
+            updatedRoommates = roommates.map(item =>
+                item.id === editingRoommateId ? roommate : item
+            );
+        } else {
+            updatedRoommates = [...roommates, roommate];
+        }
+
+        if (!saveData(ROOMMATES_KEY, updatedRoommates)) return;
+
+        roommates = updatedRoommates;
+        closeRoommateModal();
+        renderAll();
+    });
+
+    // -----------------------------------------
+    // VIEW DETAILS
+    // -----------------------------------------
+
+    function openDetailsModal(title, subtitle, details) {
+        el.detailsTitle.textContent = title;
+        el.detailsSubtitle.textContent = subtitle;
+
+        el.detailsContent.innerHTML = details.map(detail => `
+            <div class="hh-detail-item">
+                <span>${escapeHTML(detail.label)}</span>
+                <strong>${escapeHTML(detail.value || "—")}</strong>
+            </div>
+        `).join("");
+
+        showModal(el.detailsModal);
+    }
+
+    function viewHousehold(household) {
+        const members = getHouseholdRoommates(household.id);
+
+        openDetailsModal(
+            household.name,
+            "Household information",
+            [
+                { label: "Apartment / Hostel", value: household.name },
+                { label: "Room Number", value: household.roomNumber },
+                { label: "Location", value: household.location },
+                { label: "Status", value: household.status },
+                { label: "Total Roommates", value: members.length },
+                {
+                    label: "Active Members",
+                    value: members.filter(member => member.status === "active").length
+                },
+                { label: "Date Created", value: formatDate(household.createdAt) },
+                { label: "Last Updated", value: formatDate(household.updatedAt) }
+            ]
+        );
+    }
+
+    function viewRoommate(roommate) {
+        const household = households.find(
+            item => item.id === roommate.householdId
+        );
+
+        openDetailsModal(
+            roommate.fullName,
+            "Roommate information",
+            [
+                { label: "Full Name", value: roommate.fullName },
+                { label: "Email Address", value: roommate.email },
+                { label: "Phone Number", value: roommate.phone },
+                {
+                    label: "Household",
+                    value: household
+                        ? `${household.name} — Room ${household.roomNumber}`
+                        : "Household unavailable"
+                },
+                { label: "Membership Status", value: roommate.status },
+                { label: "Date Added", value: formatDate(roommate.createdAt) },
+                { label: "Last Updated", value: formatDate(roommate.updatedAt) }
+            ]
+        );
+    }
+
+    // -----------------------------------------
+    // ARCHIVE HOUSEHOLD
+    // -----------------------------------------
+
+    function archiveHousehold(householdId) {
+        const household = households.find(
+            item => item.id === householdId
+        );
+
+        if (!household || household.status === "archived") return;
+
+        const confirmed = confirm(
+            `Archive "${household.name}"?\n\n` +
+            "Its roommates and existing records will be preserved. " +
+            "You will not be able to add new roommates to it."
+        );
+
+        if (!confirmed) return;
+
+        const updatedHouseholds = households.map(item =>
+            item.id === householdId
+                ? {
+                    ...item,
+                    status: "archived",
+                    updatedAt: new Date().toISOString()
+                }
+                : item
+        );
+
+        if (!saveData(HOUSEHOLDS_KEY, updatedHouseholds)) return;
+
+        households = updatedHouseholds;
+        renderAll();
+    }
+
+    // -----------------------------------------
+    // HOUSEHOLD LIST ACTIONS
+    // -----------------------------------------
+
+    el.householdList.addEventListener("click", function (event) {
+        const button = event.target.closest("button[data-action]");
+
+        if (!button) return;
+
+        const householdId = button.dataset.id;
+        const action = button.dataset.action;
+
+        const household = households.find(
+            item => item.id === householdId
+        );
+
+        if (!household) return;
+
+        if (action === "select") {
+            selectedHouseholdId = household.id;
+            saveSelectedHousehold();
+            renderAll();
+        }
+
+        if (action === "view") {
+            viewHousehold(household);
+        }
+
+        if (action === "edit") {
+            openHouseholdModal(household);
+        }
+
+        if (action === "archive") {
+            archiveHousehold(household.id);
+        }
+    });
+
+    // -----------------------------------------
+    // ROOMMATE TABLE ACTIONS
+    // -----------------------------------------
+
+    el.roommateTableBody.addEventListener("click", function (event) {
+        const button = event.target.closest("button[data-action]");
+
+        if (!button) return;
+
+        const roommateId = button.dataset.id;
+        const action = button.dataset.action;
+
+        const roommate = roommates.find(
+            item => item.id === roommateId
+        );
+
+        if (!roommate) return;
+
+        if (action === "view") {
+            viewRoommate(roommate);
+        }
+
+        if (action === "edit") {
+            openRoommateModal(roommate);
+        }
+    });
+
+    // -----------------------------------------
+    // SELECTED HOUSEHOLD ACTIONS
+    // -----------------------------------------
+
+    el.viewSelectedBtn.addEventListener("click", function () {
+        const household = getSelectedHousehold();
+        if (household) viewHousehold(household);
+    });
+
+    el.editSelectedBtn.addEventListener("click", function () {
+        const household = getSelectedHousehold();
+        if (household) openHouseholdModal(household);
+    });
+
+    el.archiveSelectedBtn.addEventListener("click", function () {
+        if (selectedHouseholdId) {
+            archiveHousehold(selectedHouseholdId);
+        }
+    });
+
+    // -----------------------------------------
+    // BUTTON EVENTS
+    // -----------------------------------------
+
+    el.addHouseholdBtn.addEventListener("click", () => {
+        openHouseholdModal();
+    });
+
+    el.panelAddHouseholdBtn.addEventListener("click", () => {
+        openHouseholdModal();
+    });
+
+    el.emptyCreateBtn.addEventListener("click", () => {
+        openHouseholdModal();
+    });
+
+    el.listCreateBtn.addEventListener("click", () => {
+        openHouseholdModal();
+    });
+
+    el.addRoommateBtn.addEventListener("click", () => {
+        openRoommateModal();
+    });
+
+    el.emptyAddRoommateBtn.addEventListener("click", () => {
+        openRoommateModal();
+    });
+
+    // -----------------------------------------
+    // SELECTOR AND FILTER EVENTS
+    // -----------------------------------------
+
+    el.householdSelector.addEventListener("change", function () {
+        selectedHouseholdId = this.value;
+        saveSelectedHousehold();
+        renderAll();
+    });
+
+    el.householdSearch.addEventListener("input", renderHouseholds);
+
+    el.householdStatusFilter.addEventListener("change", renderHouseholds);
+
+    el.roommateSearch.addEventListener("input", renderRoommates);
+
+    el.roommateStatusFilter.addEventListener("change", renderRoommates);
+
+    // -----------------------------------------
+    // MODAL CLOSE EVENTS
+    // -----------------------------------------
+
+    document.getElementById("hhCloseHouseholdModal")
+        .addEventListener("click", closeHouseholdModal);
+
+    document.getElementById("hhCancelHousehold")
+        .addEventListener("click", closeHouseholdModal);
+
+    document.getElementById("hhCloseRoommateModal")
+        .addEventListener("click", closeRoommateModal);
+
+    document.getElementById("hhCancelRoommate")
+        .addEventListener("click", closeRoommateModal);
+
+    document.getElementById("hhCloseDetailsModal")
+        .addEventListener("click", () => hideModal(el.detailsModal));
+
+    document.getElementById("hhCloseDetailsBtn")
+        .addEventListener("click", () => hideModal(el.detailsModal));
+
+    // Close a modal when clicking outside its content.
+    [el.householdModal, el.roommateModal, el.detailsModal]
+        .forEach(modal => {
+            modal.addEventListener("click", function (event) {
+                if (event.target !== modal) return;
+
+                hideModal(modal);
+            });
+        });
+
+    // Close open modals with Escape.
+    document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+
+        [el.householdModal, el.roommateModal, el.detailsModal]
+            .forEach(hideModal);
+    });
+
+    // -----------------------------------------
+    // SYNC CHANGES BETWEEN BROWSER TABS
+    // -----------------------------------------
+
+    window.addEventListener("storage", function (event) {
+        if (
+            event.key === HOUSEHOLDS_KEY ||
+            event.key === ROOMMATES_KEY ||
+            event.key === SELECTED_HOUSEHOLD_KEY
+        ) {
+            households = loadData(HOUSEHOLDS_KEY);
+            roommates = loadData(ROOMMATES_KEY);
+
+            selectedHouseholdId =
+                localStorage.getItem(SELECTED_HOUSEHOLD_KEY) || "";
+
+            renderAll();
+        }
+    });
+
+    renderAll();
+
+})();

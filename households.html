@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoomieBudget |Households</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app-container hh-app-container" id="appContainer">
+
+        <!-- Shared Sidebar -->
+        <div id="sidebarContainer"></div>
+
+        <!-- Main Content -->
+        <main class="main-content hh-main-content">
+
+            <!-- Top Navigation -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="true" title="Toggle navigation"
+                    >
+                        ☰
+                    </button>
+
+                    <h2>Households</h2>
+                </div>
+
+                <div class="profile">
+                    <span>Welcome!</span>
+                </div>
+            </header>
+
+            <div class="hh-page-content">
+
+                <!-- Page Introduction -->
+                <section class="hh-page-intro">
+                    <div>
+                        <h1>Household Management</h1>
+                        <p>
+                            Manage your living arrangements and the people you share household expenses with.
+                        </p>
+                    </div>
+
+                    <button type="button" class="hh-primary-btn" id="hhAddHouseholdBtn">
+                        + Create Household
+                    </button>
+                </section>
+
+                <!-- Overview Cards -->
+                <section class="hh-overview-grid">
+
+                    <article class="hh-stat-card">
+                        <div class="hh-stat-icon">♙</div>
+                        <p>Total Roommates</p>
+                        <h2 id="hhTotalRoommates">0</h2>
+                        <span>Across all households</span>
+                    </article>
+
+                    <article class="hh-stat-card">
+                        <div class="hh-stat-icon">✓</div>
+                        <p>Active Members</p>
+                        <h2 id="hhActiveMembers">0</h2>
+                        <span>In active households</span>
+                    </article>
+
+                    <article class="hh-stat-card">
+                        <div class="hh-stat-icon">⌂</div>
+                        <p>Total Households</p>
+                        <h2 id="hhTotalHouseholds">0</h2>
+                        <span>Including archived households</span>
+                    </article>
+
+                    <article class="hh-stat-card">
+                        <div class="hh-stat-icon">●</div>
+                        <p>Active Households</p>
+                        <h2 id="hhActiveHouseholds">0</h2>
+                        <span>Currently active</span>
+                    </article>
+
+                </section>
+
+                <!-- Household Selector -->
+                <section class="hh-selector-card">
+                    <div class="hh-selector-info">
+                        <h2>Selected Household</h2>
+                        <p>Choose a household to manage its roommates.</p>
+                    </div>
+
+                    <div class="hh-selector-control">
+                        <label for="hhHouseholdSelector">Household</label>
+                        <select id="hhHouseholdSelector">
+                            <option value="">No household selected</option>
+                        </select>
+                    </div>
+                </section>
+
+                <!-- Selected Household Summary -->
+                <section class="hh-selected-card" id="hhSelectedSummary">
+
+                    <div class="hh-selected-empty" id="hhNoHouseholdSelected">
+                        <div class="hh-empty-icon">⌂</div>
+                        <h3>No household selected</h3>
+                        <p>
+                            Create a household or select an existing one
+                            to view its details and manage roommates.
+                        </p>
+                        <button type="button" class="hh-primary-btn" id="hhEmptyCreateBtn">
+                            Create Household
+                        </button>
+                    </div>
+
+                    <div class="hh-selected-details" id="hhSelectedDetails" hidden>
+
+                        <div class="hh-selected-heading">
+                            <div>
+                                <span class="hh-section-eyebrow">CURRENT HOUSEHOLD</span>
+                                <h2 id="hhSelectedName">Household name</h2>
+                                <p id="hhSelectedLocation">Location</p>
+                            </div>
+
+                            <span class="hh-status-badge" id="hhSelectedStatus">
+                                Active
+                            </span>
+                        </div>
+
+                        <div class="hh-selected-meta">
+                            <div>
+                                <span>Room number</span>
+                                <strong id="hhSelectedRoom">—</strong>
+                            </div>
+
+                            <div>
+                                <span>Total roommates</span>
+                                <strong id="hhSelectedRoommates">0</strong>
+                            </div>
+
+                            <div>
+                                <span>Active members</span>
+                                <strong id="hhSelectedActiveMembers">0</strong>
+                            </div>
+
+                            <div>
+                                <span>Date created</span>
+                                <strong id="hhSelectedDate">—</strong>
+                            </div>
+                        </div>
+
+                        <div class="hh-selected-actions">
+                            <button type="button" class="hh-secondary-btn" id="hhViewSelectedBtn">
+                                View Details
+                            </button>
+
+                            <button type="button" class="hh-secondary-btn" id="hhEditSelectedBtn">
+                                Edit Household
+                            </button>
+
+                            <button type="button" class="hh-danger-btn" id="hhArchiveSelectedBtn">
+                                Archive Household
+                            </button>
+                        </div>
+
+                    </div>
+                </section>
+
+                <!-- Management Panels -->
+                <section class="hh-management-grid">
+
+                    <!-- Households List -->
+                    <div class="hh-panel">
+
+                        <div class="hh-panel-header">
+                            <div>
+                                <h2>Existing Households</h2>
+                                <p>View and manage your households.</p>
+                            </div>
+
+                            <button type="button" class="hh-primary-btn hh-small-btn" id="hhPanelAddHouseholdBtn">
+                                + Add
+                            </button>
+                        </div>
+
+                        <div class="hh-filter-bar">
+
+                            <div class="hh-search-box">
+                                <span>⌕</span>
+                                <input
+                                    type="search"
+                                    id="hhHouseholdSearch"
+                                    placeholder="Search households..."
+                                >
+                            </div>
+
+                            <select id="hhHouseholdStatusFilter">
+                                <option value="all">All Statuses</option>
+                                <option value="active">Active</option>
+                                <option value="archived">Archived</option>
+                            </select>
+
+                        </div>
+
+                        <div class="hh-household-list" id="hhHouseholdList"></div>
+
+                        <div class="hh-empty-state" id="hhHouseholdEmpty">
+                            <div class="hh-empty-icon">⌂</div>
+                            <h3>No households found</h3>
+                            <p>Create a household to start managing your shared living arrangement.</p>
+                            <button type="button" class="hh-primary-btn" id="hhListCreateBtn">
+                                Create Household
+                            </button>
+                        </div>
+
+                    </div>
+
+                    <!-- Roommates List -->
+                    <div class="hh-panel">
+
+                        <div class="hh-panel-header">
+                            <div>
+                                <h2>Roommate List</h2>
+                                <p id="hhRoommatePanelSubtitle">
+                                    Roommates in the selected household.
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                class="hh-primary-btn hh-small-btn"
+                                id="hhAddRoommateBtn"
+                                disabled
+                            >
+                                + Add Roommate
+                            </button>
+                        </div>
+
+                        <div class="hh-filter-bar">
+
+                            <div class="hh-search-box">
+                                <span>⌕</span>
+                                <input
+                                    type="search"
+                                    id="hhRoommateSearch"
+                                    placeholder="Search roommates..."
+                                >
+                            </div>
+
+                            <select id="hhRoommateStatusFilter">
+                                <option value="all">All Members</option>
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+
+                        </div>
+
+                        <div class="hh-roommate-table-wrapper">
+                            <table class="hh-roommate-table">
+                                <thead>
+                                    <tr>
+                                        <th>Roommate</th>
+                                        <th>Contact</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody id="hhRoommateTableBody"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="hh-empty-state" id="hhRoommateEmpty">
+                            <div class="hh-empty-icon">♙</div>
+                            <h3>No roommates found</h3>
+                            <p>Add roommates to this household to start managing shared expenses.</p>
+                            <button type="button" class="hh-primary-btn" id="hhEmptyAddRoommateBtn">
+                                Add Roommate
+                            </button>
+                        </div>
+
+                        <div class="hh-table-footer" id="hhRoommateCount">
+                            Showing 0 roommates
+                        </div>
+
+                    </div>
+
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- CREATE / EDIT HOUSEHOLD MODAL -->
+    <div class="hh-modal-overlay" id="hhHouseholdModal">
+        <div class="hh-modal">
+
+            <div class="hh-modal-header">
+                <div>
+                    <h2 id="hhHouseholdModalTitle">Create Household</h2>
+                    <p>Enter the details of your apartment or hostel.</p>
+                </div>
+
+                <button type="button" class="hh-modal-close" id="hhCloseHouseholdModal">
+                    &times;
+                </button>
+            </div>
+
+            <form id="hhHouseholdForm">
+                <div class="hh-form-group">
+                    <label for="hhHouseholdName">Apartment / Hostel Name *</label>
+                    <input
+                        type="text"
+                        id="hhHouseholdName"
+                        maxlength="80"
+                        placeholder="e.g. Green View Apartments"
+                        required
+                    >
+                </div>
+
+                <div class="hh-form-group">
+                    <label for="hhRoomNumber">Room Number *</label>
+                    <input type="text" id="hhRoomNumber" maxlength="30" placeholder="e.g. Room 12" required>
+                </div>
+
+                <div class="hh-form-group">
+                    <label for="hhHouseholdLocation">Location *</label>
+                    <input type="text" id="hhHouseholdLocation" maxlength="120" placeholder="e.g. Nyeri, Kenya"required>
+                </div>
+
+                <div class="hh-form-group">
+                    <label for="hhHouseholdStatus">Household Status</label>
+                    <select id="hhHouseholdStatus">
+                        <option value="active">Active</option>
+                        <option value="archived">Archived</option>
+                    </select>
+                </div>
+
+                <p class="hh-form-message" id="hhHouseholdFormMessage"></p>
+
+                <div class="hh-modal-actions">
+                    <button type="button" class="hh-secondary-btn" id="hhCancelHousehold">
+                        Cancel
+                    </button>
+
+                    <button type="submit" class="hh-primary-btn" id="hhSaveHousehold">
+                        Create Household
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- CREATE / EDIT ROOMMATE MODAL -->
+    <div class="hh-modal-overlay" id="hhRoommateModal">
+        <div class="hh-modal">
+            <div class="hh-modal-header">
+                <div>
+                    <h2 id="hhRoommateModalTitle">Add Roommate</h2>
+                    <p>Add or update a household member's information.</p>
+                </div>
+
+                <button type="button" class="hh-modal-close" id="hhCloseRoommateModal">
+                    &times;
+                </button>
+            </div>
+
+            <form id="hhRoommateForm">
+
+                <div class="hh-form-group">
+                    <label for="hhRoommateName">Full Name *</label>
+                    <input type="text" id="hhRoommateName" maxlength="80" placeholder="Enter full name" required>
+                </div>
+
+                <div class="hh-form-group">
+                    <label for="hhRoommateEmail">Email Address</label>
+                    <input type="email" id="hhRoommateEmail" maxlength="120" placeholder="name@example.com">
+                </div>
+
+                <div class="hh-form-group">
+                    <label for="hhRoommatePhone">Phone Number</label>
+                    <input
+                        type="tel"
+                        id="hhRoommatePhone"
+                        maxlength="25"
+                        placeholder="e.g. 0712345678"
+                    >
+                </div>
+
+                <div class="hh-form-group">
+                    <label for="hhRoommateStatus">Membership Status</label>
+                    <select id="hhRoommateStatus">
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                </div>
+
+                <p class="hh-form-message" id="hhRoommateFormMessage"></p>
+
+                <div class="hh-modal-actions">
+                    <button type="button" class="hh-secondary-btn" id="hhCancelRoommate">
+                        Cancel
+                    </button>
+
+                    <button type="submit" class="hh-primary-btn" id="hhSaveRoommate">
+                        Add Roommate
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- VIEW DETAILS MODAL -->
+    <div class="hh-modal-overlay" id="hhDetailsModal">
+        <div class="hh-modal">
+
+            <div class="hh-modal-header">
+                <div>
+                    <h2 id="hhDetailsTitle">Details</h2>
+                    <p id="hhDetailsSubtitle">Information</p>
+                </div>
+
+                <button type="button" class="hh-modal-close" id="hhCloseDetailsModal">
+                    &times;
+                </button>
+            </div>
+
+            <div class="hh-details-content" id="hhDetailsContent"></div>
+
+            <div class="hh-modal-actions">
+                <button type="button" class="hh-secondary-btn" id="hhCloseDetailsBtn">
+                    Close
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
