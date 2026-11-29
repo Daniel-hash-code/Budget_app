@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoomieBudget | Shared Expenses</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app-container se-app-container" id="appContainer">
+
+        <div id="sidebarContainer"></div>
+
+        <main class="se-main-content">
+
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button
+                        type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">
+                        ☰
+                    </button>
+
+                    <h2>Shared Expenses</h2>
+                </div>
+
+                <div class="profile">
+                    <span>Welcome!</span>
+                </div>
+            </header>
+
+            <div class="se-page-content">
+
+                <!-- PAGE INTRODUCTION -->
+                <section class="se-page-intro">
+                    <div>
+                        <h1>Shared Expenses</h1>
+                        <p>
+                            Record household expenses, track who paid,
+                            and calculate each roommate's contribution.
+                        </p>
+                    </div>
+
+                    <button type="button" class="se-primary-btn" id="seAddExpenseBtn">
+                        + Add Shared Expense
+                    </button>
+                </section>
+
+                <!-- HOUSEHOLD SELECTION -->
+                <section class="se-household-bar">
+                    <div>
+                        <label for="seHouseholdSelector">Selected Household</label>
+                        <select id="seHouseholdSelector">
+                            <option value="">Loading households...</option>
+                        </select>
+                    </div>
+
+                    <div class="se-preference-info" id="sePreferenceInfo">
+                        <span id="seCurrencyInfo">Currency: KES</span>
+                        <span id="seSharingInfo">Default split: Equal</span>
+                    </div>
+                </section>
+
+                <!-- NO HOUSEHOLD MESSAGE -->
+                <section class="se-notice" id="seNoHousehold" hidden>
+                    <h3>No household available</h3>
+                    <p>
+                        Create a household and add roommates before recording
+                        shared expenses.
+                    </p>
+                    <a href="households.html" class="se-primary-btn">
+                        Manage Households
+                    </a>
+                </section>
+
+                <!-- SUMMARY CARDS -->
+                <section class="se-summary-grid" id="seSummaryGrid">
+
+                    <article class="se-summary-card">
+                        <span>Total Shared Spending</span>
+                        <h2 id="seTotalSpending">KSh 0.00</h2>
+                        <p>All recorded expenses</p>
+                    </article>
+
+                    <article class="se-summary-card">
+                        <span>This Month</span>
+                        <h2 id="seMonthlySpending">KSh 0.00</h2>
+                        <p>Current month's spending</p>
+                    </article>
+
+                    <article class="se-summary-card">
+                        <span>Transactions</span>
+                        <h2 id="seTransactionCount">0</h2>
+                        <p>Recorded shared expenses</p>
+                    </article>
+
+                    <article class="se-summary-card">
+                        <span>Active Roommates</span>
+                        <h2 id="seActiveRoommates">0</h2>
+                        <p>Members in selected household</p>
+                    </article>
+
+                </section>
+
+                <!-- EXPENSE RECORDS -->
+                <section class="se-expenses-panel">
+
+                    <div class="se-panel-heading">
+                        <div>
+                            <h2>Expense Records</h2>
+                            <p>View and manage your household expenses.</p>
+                        </div>
+
+                        <span id="seShowingCount">Showing 0 expenses</span>
+                    </div>
+
+                    <!-- FILTERS -->
+                    <div class="se-filters">
+
+                        <input
+                            type="search"
+                            id="seSearch"
+                            placeholder="Search expenses..."
+                            aria-label="Search expenses"
+                        >
+
+                        <select id="seCategoryFilter" aria-label="Filter by category">
+                            <option value="all">All Categories</option>
+                        </select>
+
+                        <select id="seDateFilter" aria-label="Filter by date">
+                            <option value="all">All Dates</option>
+                            <option value="today">Today</option>
+                            <option value="week">Last 7 Days</option>
+                            <option value="month">This Month</option>
+                        </select>
+
+                        <button type="button" class="se-secondary-btn" id="seClearFilters">
+                            Clear Filters
+                        </button>
+
+                    </div>
+
+                    <!-- TABLE -->
+                    <div class="se-table-wrapper">
+                        <table class="se-expenses-table">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th>Category</th>
+                                    <th>Date</th>
+                                    <th>Paid By</th>
+                                    <th>Split Method</th>
+                                    <th>Amount</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="seExpenseTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="se-empty-state" id="seEmptyState">
+                        <h3>No shared expenses found</h3>
+                        <p>
+                            Add your first shared expense or adjust your filters.
+                        </p>
+                        <button type="button" class="se-primary-btn" id="seEmptyAddBtn">
+                            + Add Shared Expense
+                        </button>
+                    </div>
+
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================================
+         ADD / EDIT EXPENSE MODAL
+    =================================== -->
+
+    <div class="se-modal" id="seExpenseModal" hidden>
+        <div class="se-modal-content">
+
+            <div class="se-modal-header">
+                <div>
+                    <h2 id="seModalTitle">Add Shared Expense</h2>
+                    <p>Enter the expense and contribution details.</p>
+                </div>
+
+                <button type="button" id="seCloseModal" class="se-modal-close"
+                    aria-label="Close">&times;</button>
+            </div>
+
+            <form id="seExpenseForm">
+
+                <div class="se-form-grid">
+
+                    <div class="se-form-group se-full-width">
+                        <label for="seDescription">Expense Description *</label>
+                        <input
+                            type="text"
+                            id="seDescription"
+                            maxlength="80"
+                            placeholder="e.g. Monthly electricity tokens"
+                            required
+                        >
+                    </div>
+
+                    <div class="se-form-group">
+                        <label for="seAmount">Total Amount *</label>
+                        <input
+                            type="number"
+                            id="seAmount"
+                            min="0.01"
+                            step="0.01"
+                            placeholder="0.00"
+                            required
+                        >
+                    </div>
+
+                    <div class="se-form-group">
+                        <label for="seCategory">Category *</label>
+                        <select id="seCategory" required>
+                            <option value="">Select Category</option>
+                        </select>
+                    </div>
+
+                    <div class="se-form-group">
+                        <label for="seDate">Expense Date *</label>
+                        <input type="date" id="seDate" required>
+                    </div>
+
+                    <div class="se-form-group">
+                        <label for="sePaymentMethod">Payment Method *</label>
+                        <select id="sePaymentMethod" required>
+                            <option value="">Select Payment Method</option>
+                            <option value="M-Pesa">M-Pesa</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                            <option value="Debit Card">Debit Card</option>
+                            <option value="Credit Card">Credit Card</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="se-form-group se-full-width">
+                        <label for="sePaidBy">Paid By *</label>
+                        <select id="sePaidBy" required>
+                            <option value="">Select who paid</option>
+                        </select>
+                        <small>The person who paid does not have to be the only person sharing the cost.</small>
+                    </div>
+
+                </div>
+
+                <div class="se-split-section">
+
+                    <div class="se-split-heading">
+                        <h3>Expense Contributions</h3>
+                        <p>Select who should share this expense and how much each person contributes.</p>
+                    </div>
+
+                    <div class="se-form-group">
+                        <label for="seSplitMethod">Contribution Method *</label>
+                        <select id="seSplitMethod" required>
+                            <option value="equal">Equal Contribution</option>
+                            <option value="percentage">Percentage Contribution</option>
+                            <option value="custom">Custom Amount</option>
+                        </select>
+                    </div>
+
+                    <div class="se-participant-heading">
+                        <span>Roommate</span>
+                        <span id="seContributionColumnHeading">Contribution</span>
+                    </div>
+
+                    <div id="seParticipantList" class="se-participant-list">
+                        <p>Select a household to load its active roommates.</p>
+                    </div>
+
+                    <div class="se-split-preview">
+                        <div>
+                            <span>Allocated Amount</span>
+                            <strong id="seAllocatedAmount">KSh 0.00</strong>
+                        </div>
+
+                        <div>
+                            <span>Unallocated Amount</span>
+                            <strong id="seUnallocatedAmount">KSh 0.00</strong>
+                        </div>
+
+                        <p id="seSplitMessage">
+                            Select participants to calculate contributions.
+                        </p>
+                    </div>
+
+                </div>
+
+                <div class="se-form-group se-full-width">
+                    <label for="seNotes">Notes (Optional)</label>
+                    <textarea
+                        id="seNotes"
+                        rows="3"
+                        maxlength="500"
+                        placeholder="Additional information about this expense..."
+                    ></textarea>
+                </div>
+
+                <p class="se-form-message" id="seFormMessage"></p>
+
+                <div class="se-modal-actions">
+                    <button type="button" class="se-secondary-btn" id="seCancelModal">
+                        Cancel
+                    </button>
+
+                    <button type="submit" class="se-primary-btn" id="seSaveExpenseBtn">
+                        Save Expense
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================================
+         VIEW EXPENSE DETAILS MODAL
+    =================================== -->
+
+    <div class="se-modal" id="seDetailsModal" hidden>
+        <div class="se-modal-content">
+
+            <div class="se-modal-header">
+                <div>
+                    <h2 id="seDetailsTitle">Expense Details</h2>
+                    <p id="seDetailsSubtitle"></p>
+                </div>
+
+                <button type="button" id="seCloseDetails" class="se-modal-close"
+                    aria-label="Close">&times;</button>
+            </div>
+
+            <div id="seDetailsContent" class="se-details-content"></div>
+
+            <div class="se-modal-actions">
+                <button type="button" class="se-primary-btn" id="seCloseDetailsBtn">
+                    Close
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

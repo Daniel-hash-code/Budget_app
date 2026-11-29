@@ -3468,3 +3468,1370 @@ backToTopButton.addEventListener("click", function () {
     renderAll();
 
 })();
+
+
+/* =========================================
+   ROOMIEBUDGET - SHARED EXPENSES
+========================================= */
+
+(function () {
+    const EXPENSES_KEY = "roomieExpenses";
+    const CATEGORIES_KEY = "roomieCategories";
+    const HOUSEHOLDS_KEY = "roomieHouseholds";
+    const ROOMMATES_KEY = "roomieRoommates";
+    const SELECTED_HOUSEHOLD_KEY = "roomieSelectedHousehold";
+    const SETTINGS_KEY = "roomieBudgetSettings";
+
+    // Run only on shared-expenses.html.
+    if (!document.querySelector(".se-app-container")) return;
+
+    // -----------------------------------------
+    // PAGE ELEMENTS
+    // -----------------------------------------
+
+    const el = {
+        householdSelector: document.getElementById("seHouseholdSelector"),
+        noHousehold: document.getElementById("seNoHousehold"),
+        summaryGrid: document.getElementById("seSummaryGrid"),
+
+        totalSpending: document.getElementById("seTotalSpending"),
+        monthlySpending: document.getElementById("seMonthlySpending"),
+        transactionCount: document.getElementById("seTransactionCount"),
+        activeRoommates: document.getElementById("seActiveRoommates"),
+
+        currencyInfo: document.getElementById("seCurrencyInfo"),
+        sharingInfo: document.getElementById("seSharingInfo"),
+
+        addButton: document.getElementById("seAddExpenseBtn"),
+        emptyAddButton: document.getElementById("seEmptyAddBtn"),
+
+        search: document.getElementById("seSearch"),
+        categoryFilter: document.getElementById("seCategoryFilter"),
+        dateFilter: document.getElementById("seDateFilter"),
+        clearFilters: document.getElementById("seClearFilters"),
+
+        tableBody: document.getElementById("seExpenseTableBody"),
+        emptyState: document.getElementById("seEmptyState"),
+        showingCount: document.getElementById("seShowingCount"),
+
+        modal: document.getElementById("seExpenseModal"),
+        closeModal: document.getElementById("seCloseModal"),
+        cancelModal: document.getElementById("seCancelModal"),
+        modalTitle: document.getElementById("seModalTitle"),
+        form: document.getElementById("seExpenseForm"),
+        saveButton: document.getElementById("seSaveExpenseBtn"),
+
+        description: document.getElementById("seDescription"),
+        amount: document.getElementById("seAmount"),
+        category: document.getElementById("seCategory"),
+        date: document.getElementById("seDate"),
+        paymentMethod: document.getElementById("sePaymentMethod"),
+        paidBy: document.getElementById("sePaidBy"),
+        splitMethod: document.getElementById("seSplitMethod"),
+        participantList: document.getElementById("seParticipantList"),
+        contributionHeading: document.getElementById("seContributionColumnHeading"),
+        allocatedAmount: document.getElementById("seAllocatedAmount"),
+        unallocatedAmount: document.getElementById("seUnallocatedAmount"),
+        splitMessage: document.getElementById("seSplitMessage"),
+        notes: document.getElementById("seNotes"),
+        formMessage: document.getElementById("seFormMessage"),
+
+        detailsModal: document.getElementById("seDetailsModal"),
+        detailsTitle: document.getElementById("seDetailsTitle"),
+        detailsSubtitle: document.getElementById("seDetailsSubtitle"),
+        detailsContent: document.getElementById("seDetailsContent"),
+        closeDetails: document.getElementById("seCloseDetails"),
+        closeDetailsBtn: document.getElementById("seCloseDetailsBtn")
+    };
+
+    // -----------------------------------------
+    // APPLICATION DATA
+    // -----------------------------------------
+
+    let expenses = loadArray(EXPENSES_KEY);
+    let households = loadArray(HOUSEHOLDS_KEY);
+    let roommates = loadArray(ROOMMATES_KEY);
+    let categories = loadArray(CATEGORIES_KEY);
+    let settings = loadSettings();
+
+    let selectedHouseholdId =
+        localStorage.getItem(SELECTED_HOUSEHOLD_KEY) || "";
+
+    let editingExpenseId = null;
+
+    // -----------------------------------------
+    // STORAGE
+    // -----------------------------------------
+
+    function loadArray(key) {
+        try {
+            const data = JSON.parse(localStorage.getItem(key));
+            return Array.isArray(data) ? data : [];
+        } catch (error) {
+            console.error("Could not load " + key, error);
+            return [];
+        }
+    }
+
+    function saveExpenses() {
+        try {
+            localStorage.setItem(EXPENSES_KEY, JSON.stringify(expenses));
+            return true;
+        } catch (error) {
+            console.error("Could not save shared expenses:", error);
+            alert("The expense could not be saved. Check your browser storage.");
+            return false;
+        }
+    }
+
+    function loadSettings() {
+        const defaults = {
+            currency: "KES",
+            defaultSharing: "equal",
+            settlementPreference: "manual"
+        };
+
+        try {
+            const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+
+            if (!saved || typeof saved !== "object") return defaults;
+
+            return { ...defaults, ...saved };
+        } catch (error) {
+            console.error("Could not load budget settings:", error);
+            return defaults;
+        }
+    }
+
+    function refreshData() {
+        expenses = loadArray(EXPENSES_KEY);
+        households = loadArray(HOUSEHOLDS_KEY);
+        roommates = loadArray(ROOMMATES_KEY);
+        categories = loadArray(CATEGORIES_KEY);
+        settings = loadSettings();
+
+        const storedSelection =
+            localStorage.getItem(SELECTED_HOUSEHOLD_KEY) || "";
+
+        if (households.some(item => item.id === storedSelection)) {
+            selectedHouseholdId = storedSelection;
+        } else if (!households.some(item => item.id === selectedHouseholdId)) {
+            selectedHouseholdId = "";
+        }
+    }
+
+    // -----------------------------------------
+    // GENERAL HELPERS
+    // -----------------------------------------
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, character => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[character]);
+    }
+
+    function createId() {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+        }
+
+        return "shared-" + Date.now() + "-" +
+            Math.random().toString(16).slice(2);
+    }
+
+    function getToday() {
+        const date = new Date();
+
+        return [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0")
+        ].join("-");
+    }
+
+    function formatDate(dateString) {
+        if (!dateString) return "—";
+
+        const date = new Date(dateString + "T00:00:00");
+
+        if (Number.isNaN(date.getTime())) return "—";
+
+        return date.toLocaleDateString("en-KE", {
+            day: "numeric",
+            month: "short",
+            year: "numeric"
+        });
+    }
+
+    function formatMoney(amount) {
+        const currency = settings.currency || "KES";
+
+        try {
+            return new Intl.NumberFormat("en-KE", {
+                style: "currency",
+                currency,
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(Number(amount) || 0);
+        } catch (error) {
+            return currency + " " + (Number(amount) || 0).toFixed(2);
+        }
+    }
+
+    function roundMoney(amount) {
+        return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+    }
+
+    function getSelectedHousehold() {
+        return households.find(
+            household => household.id === selectedHouseholdId
+        ) || null;
+    }
+
+    function getHouseholdRoommates(householdId) {
+        return roommates.filter(
+            roommate =>
+                roommate.householdId === householdId &&
+                roommate.status === "active"
+        );
+    }
+
+    function getSharedCategories() {
+        return categories.filter(category => {
+            const type = String(category.type || "").toLowerCase();
+
+            return category.archived !== true &&
+                (type === "shared" || type === "both");
+        });
+    }
+
+    function getCategoryName(categoryId) {
+        const category = categories.find(
+            category => category.id === categoryId
+        );
+
+        return category ? category.name : "Unavailable Category";
+    }
+
+    function getDefaultSharingMethod() {
+        const method = settings.defaultSharing || "equal";
+
+        return ["equal", "percentage", "custom"].includes(method)
+            ? method
+            : "equal";
+    }
+
+    function showModal(modal) {
+        modal.hidden = false;
+        modal.classList.add("active");
+    }
+
+    function hideModal(modal) {
+        modal.hidden = true;
+        modal.classList.remove("active");
+    }
+
+    // -----------------------------------------
+    // HOUSEHOLD SELECTOR
+    // -----------------------------------------
+
+    function renderHouseholdSelector() {
+        el.householdSelector.innerHTML =
+            '<option value="">Select a household</option>';
+
+        households
+            .slice()
+            .sort((a, b) =>
+                String(b.createdAt || "").localeCompare(
+                    String(a.createdAt || "")
+                )
+            )
+            .forEach(household => {
+                const option = document.createElement("option");
+
+                option.value = household.id;
+                option.textContent =
+                    `${household.name} — Room ${household.roomNumber}` +
+                    (household.status === "archived" ? " (Archived)" : "");
+
+                el.householdSelector.appendChild(option);
+            });
+
+        if (!households.some(item => item.id === selectedHouseholdId)) {
+            const firstActive = households.find(
+                household => household.status === "active"
+            );
+
+            selectedHouseholdId = firstActive?.id || households[0]?.id || "";
+        }
+
+        el.householdSelector.value = selectedHouseholdId;
+
+        if (selectedHouseholdId) {
+            localStorage.setItem(
+                SELECTED_HOUSEHOLD_KEY,
+                selectedHouseholdId
+            );
+        } else {
+            localStorage.removeItem(SELECTED_HOUSEHOLD_KEY);
+        }
+    }
+
+    // -----------------------------------------
+    // CATEGORY DROPDOWNS
+    // -----------------------------------------
+
+    function renderCategories() {
+        const previousCategory = el.category.value;
+        const previousFilter = el.categoryFilter.value;
+
+        const availableCategories = getSharedCategories();
+
+        el.category.innerHTML =
+            '<option value="">Select Category</option>';
+
+        el.categoryFilter.innerHTML =
+            '<option value="all">All Categories</option>';
+
+        availableCategories.forEach(category => {
+            const option = document.createElement("option");
+
+            option.value = category.id;
+            option.textContent = category.name;
+
+            el.category.appendChild(option);
+
+            const filterOption = document.createElement("option");
+
+            filterOption.value = category.id;
+            filterOption.textContent = category.name;
+
+            el.categoryFilter.appendChild(filterOption);
+        });
+
+        if (availableCategories.some(item => item.id === previousCategory)) {
+            el.category.value = previousCategory;
+        }
+
+        if (
+            previousFilter === "all" ||
+            availableCategories.some(item => item.id === previousFilter)
+        ) {
+            el.categoryFilter.value = previousFilter;
+        }
+    }
+
+    // -----------------------------------------
+    // SETTINGS INFORMATION
+    // -----------------------------------------
+
+    function renderPreferenceInfo() {
+        const sharingLabels = {
+            equal: "Equal",
+            percentage: "Percentage",
+            custom: "Custom Amount"
+        };
+
+        el.currencyInfo.textContent =
+            "Currency: " + (settings.currency || "KES");
+
+        el.sharingInfo.textContent =
+            "Default split: " +
+            (sharingLabels[getDefaultSharingMethod()] || "Equal");
+    }
+
+    // -----------------------------------------
+    // SUMMARY CARDS
+    // -----------------------------------------
+
+    function renderSummary() {
+        const householdExpenses = expenses.filter(expense =>
+            expense.type === "shared" &&
+            expense.householdId === selectedHouseholdId
+        );
+
+        const total = householdExpenses.reduce(
+            (sum, expense) => sum + Number(expense.amount || 0),
+            0
+        );
+
+        const currentMonth = getToday().slice(0, 7);
+
+        const monthlyTotal = householdExpenses
+            .filter(expense => String(expense.date).startsWith(currentMonth))
+            .reduce(
+                (sum, expense) => sum + Number(expense.amount || 0),
+                0
+            );
+
+        el.totalSpending.textContent = formatMoney(total);
+        el.monthlySpending.textContent = formatMoney(monthlyTotal);
+        el.transactionCount.textContent = householdExpenses.length;
+        el.activeRoommates.textContent =
+            getHouseholdRoommates(selectedHouseholdId).length;
+    }
+
+    // -----------------------------------------
+    // PARTICIPANT SELECTION
+    // -----------------------------------------
+
+    function getSelectedParticipants() {
+        return Array.from(
+            el.participantList.querySelectorAll(
+                ".se-participant-checkbox:checked"
+            )
+        ).map(checkbox => {
+            const row = checkbox.closest(".se-participant-row");
+
+            return {
+                id: checkbox.value,
+                name: checkbox.dataset.name,
+                input: row.querySelector(".se-contribution-input")
+            };
+        });
+    }
+
+    function renderParticipants(existingParticipants = []) {
+        const household = getSelectedHousehold();
+
+        const activeMembers = household
+            ? getHouseholdRoommates(household.id)
+            : [];
+
+        el.participantList.innerHTML = "";
+
+        if (activeMembers.length === 0) {
+            el.participantList.innerHTML =
+                '<p>No active roommates are available in this household.</p>';
+
+            updateSplitPreview();
+            return;
+        }
+
+        const method = el.splitMethod.value;
+
+        el.contributionHeading.textContent =
+            method === "percentage"
+                ? "Percentage (%)"
+                : method === "custom"
+                    ? "Amount"
+                    : "Contribution";
+
+        activeMembers.forEach(member => {
+            const existing = existingParticipants.find(
+                participant => participant.roommateId === member.id
+            );
+
+            const checked = existing
+                ? true
+                : true;
+
+            const inputValue = existing
+                ? method === "percentage"
+                    ? existing.sharePercentage ?? ""
+                    : method === "custom"
+                        ? existing.shareAmount ?? ""
+                        : ""
+                : "";
+
+            const row = document.createElement("div");
+
+            row.className = "se-participant-row";
+
+            row.innerHTML = `
+                <label class="se-participant-person">
+                    <input
+                        type="checkbox"
+                        class="se-participant-checkbox"
+                        value="${escapeHTML(member.id)}"
+                        data-name="${escapeHTML(member.fullName)}"
+                        ${checked ? "checked" : ""}
+                    >
+                    <span>${escapeHTML(member.fullName)}</span>
+                </label>
+
+                <input
+                    type="number"
+                    class="se-contribution-input"
+                    min="0"
+                    step="${method === "percentage" ? "0.01" : "0.01"}"
+                    placeholder="${
+                        method === "percentage"
+                            ? "e.g. 50"
+                            : method === "custom"
+                                ? "e.g. 500"
+                                : "Calculated"
+                    }"
+                    value="${escapeHTML(inputValue)}"
+                    ${method === "equal" ? "disabled" : ""}
+                >
+            `;
+
+            el.participantList.appendChild(row);
+        });
+
+        updateSplitPreview();
+    }
+
+    // -----------------------------------------
+    // CALCULATE CONTRIBUTIONS
+    // -----------------------------------------
+
+    function calculateContributions() {
+        const amount = Number(el.amount.value);
+        const method = el.splitMethod.value;
+        const participants = getSelectedParticipants();
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return {
+                valid: false,
+                shares: [],
+                allocated: 0,
+                unallocated: 0,
+                message: "Enter the total expense amount first."
+            };
+        }
+
+        if (participants.length === 0) {
+            return {
+                valid: false,
+                shares: [],
+                allocated: 0,
+                unallocated: amount,
+                message: "Select at least one participant."
+            };
+        }
+
+        const totalCents = Math.round(amount * 100);
+        const shares = [];
+
+        // EQUAL CONTRIBUTION
+        if (method === "equal") {
+            const baseCents = Math.floor(
+                totalCents / participants.length
+            );
+
+            let remainingCents = totalCents;
+
+            participants.forEach((participant, index) => {
+                const cents = index === participants.length - 1
+                    ? remainingCents
+                    : baseCents;
+
+                remainingCents -= cents;
+
+                shares.push({
+                    roommateId: participant.id,
+                    name: participant.name,
+                    shareAmount: cents / 100,
+                    sharePercentage: roundMoney(
+                        (cents / totalCents) * 100
+                    )
+                });
+            });
+
+            return {
+                valid: true,
+                shares,
+                allocated: amount,
+                unallocated: 0,
+                message: "The total amount is divided equally."
+            };
+        }
+
+        // PERCENTAGE CONTRIBUTION
+        if (method === "percentage") {
+            const percentages = participants.map(participant => {
+                const value = Number(participant.input.value);
+
+                return Number.isFinite(value) && participant.input.value !== ""
+                    ? value
+                    : 0;
+            });
+
+            if (percentages.some(value => value < 0 || value > 100)) {
+                return {
+                    valid: false,
+                    shares: [],
+                    allocated: 0,
+                    unallocated: amount,
+                    message: "Each percentage must be between 0 and 100."
+                };
+            }
+
+            const percentageTotal = percentages.reduce(
+                (sum, value) => sum + value,
+                0
+            );
+
+            if (Math.abs(percentageTotal - 100) > 0.001) {
+                return {
+                    valid: false,
+                    shares: [],
+                    allocated: 0,
+                    unallocated: amount,
+                    message:
+                        `Your percentages currently total ${percentageTotal.toFixed(2)}%. They must total 100%.`
+                };
+            }
+
+            let remainingCents = totalCents;
+
+            participants.forEach((participant, index) => {
+                const cents = index === participants.length - 1
+                    ? remainingCents
+                    : Math.round(
+                        totalCents * percentages[index] / 100
+                    );
+
+                remainingCents -= cents;
+
+                shares.push({
+                    roommateId: participant.id,
+                    name: participant.name,
+                    shareAmount: cents / 100,
+                    sharePercentage: percentages[index]
+                });
+            });
+
+            return {
+                valid: true,
+                shares,
+                allocated: amount,
+                unallocated: 0,
+                message: "Percentage contributions total 100%."
+            };
+        }
+
+        // CUSTOM AMOUNT CONTRIBUTION
+        if (method === "custom") {
+            const customAmounts = participants.map(participant => {
+                const value = Number(participant.input.value);
+
+                return Number.isFinite(value) && participant.input.value !== ""
+                    ? value
+                    : 0;
+            });
+
+            if (customAmounts.some(value => value < 0)) {
+                return {
+                    valid: false,
+                    shares: [],
+                    allocated: 0,
+                    unallocated: amount,
+                    message: "Contribution amounts cannot be negative."
+                };
+            }
+
+            const customCents = customAmounts.map(
+                value => Math.round(value * 100)
+            );
+
+            const allocatedCents = customCents.reduce(
+                (sum, value) => sum + value,
+                0
+            );
+
+            const difference = totalCents - allocatedCents;
+
+            customCents.forEach((cents, index) => {
+                shares.push({
+                    roommateId: participants[index].id,
+                    name: participants[index].name,
+                    shareAmount: cents / 100,
+                    sharePercentage: roundMoney(
+                        (cents / totalCents) * 100
+                    )
+                });
+            });
+
+            const allocated = allocatedCents / 100;
+
+            return {
+                valid: Math.abs(difference) <= 1,
+                shares,
+                allocated,
+                unallocated: roundMoney(amount - allocated),
+                message: Math.abs(difference) <= 1
+                    ? "Custom contributions match the expense total."
+                    : difference > 0
+                        ? `You still need to allocate ${formatMoney(difference / 100)}.`
+                        : `Your contributions exceed the expense by ${formatMoney(Math.abs(difference) / 100)}.`
+            };
+        }
+
+        return {
+            valid: false,
+            shares: [],
+            allocated: 0,
+            unallocated: amount,
+            message: "Select a valid contribution method."
+        };
+    }
+
+    // -----------------------------------------
+    // LIVE CONTRIBUTION PREVIEW
+    // -----------------------------------------
+
+    function updateSplitPreview() {
+        const result = calculateContributions();
+
+        el.allocatedAmount.textContent =
+            formatMoney(result.allocated);
+
+        el.unallocatedAmount.textContent =
+            formatMoney(result.unallocated);
+
+        el.splitMessage.textContent = result.message;
+
+        el.splitMessage.className = result.valid
+            ? "success"
+            : "error";
+    }
+
+    // -----------------------------------------
+    // MODAL
+    // -----------------------------------------
+
+    function openExpenseModal(expense = null) {
+        const household = getSelectedHousehold();
+
+        if (!household) {
+            alert("Create or select a household first.");
+            return;
+        }
+
+        if (household.status !== "active") {
+            alert("This household is archived. You can view its expenses but cannot add new ones.");
+            return;
+        }
+
+        if (getHouseholdRoommates(household.id).length === 0) {
+            alert("Add at least one active roommate before recording a shared expense.");
+            return;
+        }
+
+        editingExpenseId = expense ? expense.id : null;
+
+        el.form.reset();
+        el.formMessage.textContent = "";
+
+        renderCategories();
+
+        el.modalTitle.textContent = expense
+            ? "Edit Shared Expense"
+            : "Add Shared Expense";
+
+        el.saveButton.textContent = expense
+            ? "Update Expense"
+            : "Save Expense";
+
+        el.date.value = expense ? expense.date : getToday();
+
+        el.description.value = expense ? expense.description : "";
+        el.amount.value = expense ? expense.amount : "";
+        el.category.value = expense ? expense.categoryId : "";
+        el.paymentMethod.value = expense ? expense.paymentMethod : "";
+        el.notes.value = expense ? expense.notes || "" : "";
+
+        el.splitMethod.value = expense
+            ? expense.splitMethod
+            : getDefaultSharingMethod();
+
+        renderPaidBy(expense?.paidByMemberId || "");
+
+        renderParticipants(expense?.participants || []);
+
+        updateSplitPreview();
+
+        showModal(el.modal);
+        el.description.focus();
+    }
+
+    function closeExpenseModal() {
+        hideModal(el.modal);
+        el.form.reset();
+        el.formMessage.textContent = "";
+        editingExpenseId = null;
+    }
+
+    function renderPaidBy(selectedId = "") {
+        const household = getSelectedHousehold();
+
+        const members = household
+            ? getHouseholdRoommates(household.id)
+            : [];
+
+        el.paidBy.innerHTML =
+            '<option value="">Select who paid</option>';
+
+        members.forEach(member => {
+            const option = document.createElement("option");
+
+            option.value = member.id;
+            option.textContent = member.fullName;
+
+            el.paidBy.appendChild(option);
+        });
+
+        el.paidBy.value = selectedId;
+    }
+
+    // -----------------------------------------
+    // ADD / UPDATE EXPENSE
+    // -----------------------------------------
+
+    function handleFormSubmit(event) {
+        event.preventDefault();
+
+        const household = getSelectedHousehold();
+
+        if (!household || household.status !== "active") {
+            el.formMessage.textContent =
+                "Select an active household.";
+            return;
+        }
+
+        const description = el.description.value.trim();
+        const amount = Number(el.amount.value);
+        const categoryId = el.category.value;
+        const date = el.date.value;
+        const paymentMethod = el.paymentMethod.value;
+        const paidByMemberId = el.paidBy.value;
+        const splitMethod = el.splitMethod.value;
+        const notes = el.notes.value.trim();
+
+        if (!description || description.length > 80) {
+            el.formMessage.textContent =
+                "Enter a valid expense description.";
+            return;
+        }
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            el.formMessage.textContent =
+                "Enter an amount greater than zero.";
+            return;
+        }
+
+        if (!getSharedCategories().some(item => item.id === categoryId)) {
+            el.formMessage.textContent =
+                "Select an available shared category.";
+            return;
+        }
+
+        if (!date || date > getToday()) {
+            el.formMessage.textContent =
+                "Select a valid expense date.";
+            return;
+        }
+
+        const payer = getHouseholdRoommates(household.id).find(
+            member => member.id === paidByMemberId
+        );
+
+        if (!payer) {
+            el.formMessage.textContent =
+                "Select an active household member who paid.";
+            return;
+        }
+
+        if (!paymentMethod) {
+            el.formMessage.textContent =
+                "Select a payment method.";
+            return;
+        }
+
+        const contributionResult = calculateContributions();
+
+        if (!contributionResult.valid) {
+            el.formMessage.textContent = contributionResult.message;
+            return;
+        }
+
+        const existingExpense = editingExpenseId
+            ? expenses.find(item =>
+                item.id === editingExpenseId &&
+                item.type === "shared"
+            )
+            : null;
+
+        const expense = {
+            id: editingExpenseId || createId(),
+            type: "shared",
+            description,
+            amount: roundMoney(amount),
+            categoryId,
+            householdId: household.id,
+            paidByMemberId: payer.id,
+            paidByName: payer.fullName,
+            date,
+            paymentMethod,
+            splitMethod,
+
+            // Store participant names and contribution snapshots.
+            participants: contributionResult.shares,
+
+            notes,
+
+            createdAt:
+                existingExpense?.createdAt || new Date().toISOString(),
+
+            updatedAt: new Date().toISOString()
+        };
+
+        let updatedExpenses;
+
+        if (editingExpenseId) {
+            updatedExpenses = expenses.map(item =>
+                item.id === editingExpenseId
+                    ? expense
+                    : item
+            );
+        } else {
+            updatedExpenses = [...expenses, expense];
+        }
+
+        // Preserve all personal expenses and other household records.
+        const previousExpenses = expenses;
+        expenses = updatedExpenses;
+
+        if (!saveExpenses()) {
+            expenses = previousExpenses;
+            return;
+        }
+
+        closeExpenseModal();
+        renderAll();
+    }
+
+    // -----------------------------------------
+    // EXPENSE FILTERING
+    // -----------------------------------------
+
+    function getFilteredExpenses() {
+        const searchTerm = el.search.value.trim().toLowerCase();
+        const categoryValue = el.categoryFilter.value;
+        const dateValue = el.dateFilter.value;
+
+        const today = getToday();
+
+        const now = new Date();
+
+        const firstDayOfMonth =
+            `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+
+        const sevenDaysAgo = new Date();
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+
+        const weekStart = [
+            sevenDaysAgo.getFullYear(),
+            String(sevenDaysAgo.getMonth() + 1).padStart(2, "0"),
+            String(sevenDaysAgo.getDate()).padStart(2, "0")
+        ].join("-");
+
+        return expenses
+            .filter(expense =>
+                expense.type === "shared" &&
+                expense.householdId === selectedHouseholdId
+            )
+            .filter(expense => {
+                const categoryName = getCategoryName(expense.categoryId);
+
+                const matchesSearch =
+                    String(expense.description || "").toLowerCase().includes(searchTerm) ||
+                    categoryName.toLowerCase().includes(searchTerm) ||
+                    String(expense.paidByName || "").toLowerCase().includes(searchTerm) ||
+                    String(expense.notes || "").toLowerCase().includes(searchTerm);
+
+                const matchesCategory =
+                    categoryValue === "all" ||
+                    expense.categoryId === categoryValue;
+
+                let matchesDate = true;
+
+                if (dateValue === "today") {
+                    matchesDate = expense.date === today;
+                } else if (dateValue === "week") {
+                    matchesDate =
+                        expense.date >= weekStart &&
+                        expense.date <= today;
+                } else if (dateValue === "month") {
+                    matchesDate =
+                        expense.date >= firstDayOfMonth &&
+                        expense.date <= today;
+                }
+
+                return matchesSearch && matchesCategory && matchesDate;
+            })
+            .sort((a, b) =>
+                String(b.date).localeCompare(String(a.date)) ||
+                String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+            );
+    }
+
+    // -----------------------------------------
+    // EXPENSE TABLE
+    // -----------------------------------------
+
+    function renderExpenses() {
+        const filtered = getFilteredExpenses();
+
+        el.tableBody.innerHTML = "";
+
+        if (filtered.length === 0) {
+            el.emptyState.classList.add("visible");
+        } else {
+            el.emptyState.classList.remove("visible");
+
+            filtered.forEach(expense => {
+                const row = document.createElement("tr");
+
+                const splitLabels = {
+                    equal: "Equal",
+                    percentage: "Percentage",
+                    custom: "Custom"
+                };
+
+                row.innerHTML = `
+                    <td>
+                        <span class="se-expense-description">
+                            ${escapeHTML(expense.description)}
+                        </span>
+                        ${expense.notes ? `
+                            <span class="se-expense-notes">
+                                ${escapeHTML(expense.notes)}
+                            </span>
+                        ` : ""}
+                    </td>
+
+                    <td>
+                        <span class="se-category-label">
+                            ${escapeHTML(getCategoryName(expense.categoryId))}
+                        </span>
+                    </td>
+
+                    <td>${formatDate(expense.date)}</td>
+
+                    <td>${escapeHTML(expense.paidByName || "Unknown")}</td>
+
+                    <td>
+                        <span class="se-split-label">
+                            ${splitLabels[expense.splitMethod] || "Unknown"}
+                        </span>
+                    </td>
+
+                    <td>
+                        <span class="se-expense-amount">
+                            ${formatMoney(expense.amount)}
+                        </span>
+                    </td>
+
+                    <td>
+                        <div class="se-action-buttons">
+
+                            <button
+                                type="button"
+                                class="se-action-btn"
+                                data-action="view"
+                                data-id="${escapeHTML(expense.id)}"
+                            >View</button>
+
+                            <button
+                                type="button"
+                                class="se-action-btn"
+                                data-action="edit"
+                                data-id="${escapeHTML(expense.id)}"
+                            >Edit</button>
+
+                            <button
+                                type="button"
+                                class="se-action-btn delete"
+                                data-action="delete"
+                                data-id="${escapeHTML(expense.id)}"
+                            >Delete</button>
+
+                        </div>
+                    </td>
+                `;
+
+                el.tableBody.appendChild(row);
+            });
+        }
+
+        const total = expenses.filter(expense =>
+            expense.type === "shared" &&
+            expense.householdId === selectedHouseholdId
+        ).length;
+
+        el.showingCount.textContent =
+            `Showing ${filtered.length} of ${total} expenses`;
+    }
+
+    // -----------------------------------------
+    // VIEW EXPENSE DETAILS
+    // -----------------------------------------
+
+    function viewExpense(expense) {
+        el.detailsTitle.textContent = expense.description;
+        el.detailsSubtitle.textContent =
+            "Recorded on " + formatDate(expense.date);
+
+        const household = households.find(
+            item => item.id === expense.householdId
+        );
+
+        const splitLabels = {
+            equal: "Equal Contribution",
+            percentage: "Percentage Contribution",
+            custom: "Custom Amount"
+        };
+
+        const details = [
+            ["Description", expense.description],
+            ["Household", household ? household.name : "Unavailable"],
+            ["Category", getCategoryName(expense.categoryId)],
+            ["Total Amount", formatMoney(expense.amount)],
+            ["Date", formatDate(expense.date)],
+            ["Payment Method", expense.paymentMethod],
+            ["Paid By", expense.paidByName],
+            ["Contribution Method", splitLabels[expense.splitMethod] || "Unknown"],
+            ["Notes", expense.notes || "None"]
+        ];
+
+        el.detailsContent.innerHTML = details.map(([label, value]) => `
+            <div class="se-detail-item">
+                <span>${escapeHTML(label)}</span>
+                <strong>${escapeHTML(value || "—")}</strong>
+            </div>
+        `).join("");
+
+        const contributionHeading = document.createElement("div");
+
+        contributionHeading.className = "se-contribution-list";
+
+        contributionHeading.innerHTML = `
+            <h3>Roommate Contributions</h3>
+            ${
+                (expense.participants || []).map(participant => `
+                    <div class="se-contribution-item">
+                        <span>${escapeHTML(participant.name)}</span>
+                        <strong>
+                            ${formatMoney(participant.shareAmount)}
+                            ${
+                                expense.splitMethod === "percentage"
+                                    ? ` (${Number(participant.sharePercentage).toFixed(2)}%)`
+                                    : ""
+                            }
+                        </strong>
+                    </div>
+                `).join("") || "<p>No contribution details recorded.</p>"
+            }
+        `;
+
+        el.detailsContent.appendChild(contributionHeading);
+
+        showModal(el.detailsModal);
+    }
+
+    // -----------------------------------------
+    // EDIT AND DELETE ACTIONS
+    // -----------------------------------------
+
+    function handleTableAction(event) {
+        const button = event.target.closest("button[data-action]");
+
+        if (!button) return;
+
+        const expense = expenses.find(item =>
+            item.id === button.dataset.id &&
+            item.type === "shared"
+        );
+
+        if (!expense) return;
+
+        const action = button.dataset.action;
+
+        if (action === "view") {
+            viewExpense(expense);
+        }
+
+        if (action === "edit") {
+            const household = households.find(
+                item => item.id === expense.householdId
+            );
+
+            if (household && household.status === "archived") {
+                alert("This household is archived. Its expenses can be viewed but not edited.");
+                return;
+            }
+
+            openExpenseModal(expense);
+        }
+
+        if (action === "delete") {
+            const confirmed = confirm(
+                `Delete "${expense.description}"? This action cannot be undone.`
+            );
+
+            if (!confirmed) return;
+
+            const previousExpenses = expenses;
+
+            expenses = expenses.filter(
+                item => item.id !== expense.id
+            );
+
+            if (!saveExpenses()) {
+                expenses = previousExpenses;
+                return;
+            }
+
+            renderAll();
+        }
+    }
+
+    // -----------------------------------------
+    // MAIN RENDER FUNCTION
+    // -----------------------------------------
+
+    function renderAll() {
+        renderHouseholdSelector();
+        renderPreferenceInfo();
+        renderCategories();
+
+        const household = getSelectedHousehold();
+
+        if (!household) {
+            el.noHousehold.hidden = false;
+            el.summaryGrid.hidden = true;
+
+            el.tableBody.innerHTML = "";
+            el.emptyState.classList.remove("visible");
+            el.showingCount.textContent = "No household selected";
+
+            return;
+        }
+
+        el.noHousehold.hidden = true;
+        el.summaryGrid.hidden = false;
+
+        renderSummary();
+        renderExpenses();
+    }
+
+    // -----------------------------------------
+    // EVENT LISTENERS
+    // -----------------------------------------
+
+    el.addButton.addEventListener("click", () => openExpenseModal());
+
+    el.emptyAddButton.addEventListener("click", () => openExpenseModal());
+
+    el.closeModal.addEventListener("click", closeExpenseModal);
+
+    el.cancelModal.addEventListener("click", closeExpenseModal);
+
+    el.form.addEventListener("submit", handleFormSubmit);
+
+    el.tableBody.addEventListener("click", handleTableAction);
+
+    el.search.addEventListener("input", renderExpenses);
+
+    el.categoryFilter.addEventListener("change", renderExpenses);
+
+    el.dateFilter.addEventListener("change", renderExpenses);
+
+    el.clearFilters.addEventListener("click", () => {
+        el.search.value = "";
+        el.categoryFilter.value = "all";
+        el.dateFilter.value = "all";
+
+        renderExpenses();
+    });
+
+    el.householdSelector.addEventListener("change", function () {
+        selectedHouseholdId = this.value;
+
+        if (selectedHouseholdId) {
+            localStorage.setItem(
+                SELECTED_HOUSEHOLD_KEY,
+                selectedHouseholdId
+            );
+        } else {
+            localStorage.removeItem(SELECTED_HOUSEHOLD_KEY);
+        }
+
+        renderAll();
+    });
+
+    el.splitMethod.addEventListener("change", () => {
+        renderParticipants();
+    });
+
+    el.amount.addEventListener("input", updateSplitPreview);
+
+    el.participantList.addEventListener("change", event => {
+        if (
+            event.target.classList.contains("se-participant-checkbox") ||
+            event.target.classList.contains("se-contribution-input")
+        ) {
+            updateSplitPreview();
+        }
+    });
+
+    el.participantList.addEventListener("input", event => {
+        if (event.target.classList.contains("se-contribution-input")) {
+            updateSplitPreview();
+        }
+    });
+
+    el.closeDetails.addEventListener("click", () => {
+        hideModal(el.detailsModal);
+    });
+
+    el.closeDetailsBtn.addEventListener("click", () => {
+        hideModal(el.detailsModal);
+    });
+
+    [el.modal, el.detailsModal].forEach(modal => {
+        modal.addEventListener("click", event => {
+            if (event.target === modal) {
+                hideModal(modal);
+            }
+        });
+    });
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            hideModal(el.modal);
+            hideModal(el.detailsModal);
+        }
+    });
+
+    // -----------------------------------------
+    // SYNC WITH OTHER BROWSER TABS
+    // -----------------------------------------
+
+    window.addEventListener("storage", event => {
+        const relevantKeys = [
+            EXPENSES_KEY,
+            CATEGORIES_KEY,
+            HOUSEHOLDS_KEY,
+            ROOMMATES_KEY,
+            SELECTED_HOUSEHOLD_KEY,
+            SETTINGS_KEY
+        ];
+
+        if (relevantKeys.includes(event.key)) {
+            refreshData();
+            renderAll();
+        }
+    });
+
+    renderAll();
+
+})();
