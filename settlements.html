@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoomieBudget|Settlements</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app-container st-app-container" id="appContainer">
+
+        <!--Shared Sidebar-->
+        <div id="sidebarContainer"></div>
+
+        <!--Main page Content-->
+        <main class="main-content st-main-content">
+
+            <!--TopNavigation-->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button
+                        type="button"
+                        class="menu-toggle"
+                        id="menuToggle"
+                        aria-label="Togglenavigation"
+                        aria-expanded="true"
+                        title="Toggle navigation"
+                    >
+                        ☰
+                    </button>
+
+                    <h2>Settlements</h2>
+                </div>
+
+                <div class="profile">
+                    <span>Welcome!</span>
+                </div>
+            </header>
+
+            <div class="st-page-content">
+
+                <!--Page Introduction-->
+                <section class="st-page-into">
+                    <div>
+                        <h1>Settlement Management</h1>
+                        <p>Track outstanding balances, record payments and keep your household finances balanced</p>
+                    </div>
+
+                    <button type="button" class="st-primary-btn" id="stRecordSettlementBtn" >
+                        +Record Settlement
+                    </button>
+                </section>
+
+                <!--Household Selector-->
+                <section class="st-selector-card">
+                    <div>
+                        <p>Choose a household to view its outstanding balances and settlement records.</p>
+                    </div>
+
+                    <div class="st-selector-control">
+                        <label for="stHouseholdSelector">Household</label>
+                        <select id="stHouseholdSelector">
+                            <option value="">No household selected</option>
+                        </select>
+                    </div>
+                </section>
+
+                <!--Overview Cards-->
+                <section class="st-overview-grid">
+                    <article class="st-stat-card">
+                        <div class="st-stat-icon">↗</div>
+                        <p>Total Outstanding</p>
+                        <h2 id="stTotalOutstanding">KSh 0.00</h2>
+                        <span>Amount you need to pay</span>
+                    </article>
+
+                    <article class="st-stat-card">
+                        <div class="st-stat-icon">⬇</div>
+                        <p>You Owe</p>
+                        <h2 id="stYouOwe">KSh 0.00</h2>
+                        <span>Amount you need to pay</span>
+                    </article>
+
+                    <article class="st-stat-card">
+                        <div class="st-stat-icon">⬆</div>
+                        <p>Owed to you</p>
+                        <h2 id="stOwedToYou">KSh 0.00</h2>
+                        <span>Amounts others need to pay you</span>
+                    </article>
+
+                    <article class="st-stat-card">
+                        <div class="st-stat-icon">✓</div>
+                        <p>Completed Settlements</p>
+                        <h2 id="stCompletedCount">0</h2>
+                        <span>Recorded completed payments</span>
+                    </article>
+
+                </section>
+
+                <!--Balance Overview-->
+                <section class="st-panel">
+                    <div class="st-panel-header">
+                        <div>
+                            <h2>Roommate Balances</h2>
+                            <p>See who owes money and who should receive it</p>
+                        </div>
+
+                        <span class="st-info-badge" id="stBalanceStatus">Balance Overview</span>
+                    </div>
+
+                    <div class="st-balance-summary" id="stBalanceSummary">
+                        <div class="st-empty-state">
+                            <div class="st-empty-icon">⇄</div>
+                            <h3>No household selected</h3>
+                            <p>Select a household to view roommate balances</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!--Suggested Settlements-->
+                <section class="st-panel">
+                    <div class="st-panel-header">
+                        <div>
+                            <h2>Suggested Settlements</h2>
+                            <p>Suggested payments that can help clear outstanding household balances</p>
+                        </div>
+
+                        <span class="st-info-badge" id="stSettlementMode">
+                            Manual Confirmation
+                        </span>
+                    </div>
+
+                    <div class="st-suggestions-list" id="stSuggestionsList">
+                        <div class="st-empty-state">
+                            <div class="st-empty-icon">⇄</div>
+                            <h3>No settlement suggestions</h3>
+                            <p>Settlement suggestions will appear here when there are outstanding balances</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!--Settlement History-->
+                <section class="st-panel">
+                    <div class="st-panel-header">
+                        <div>
+                            <h2>Settlement History</h2>
+                            <p>Review Payments recorded between household members</p>
+                        </div>
+
+                        <span class="st-history-count" id="stHistoryCount">
+                            0 records
+                        </span>
+                    </div>
+
+                    <!--Filters-->
+                    <div class="st-filter-bar">
+                        <div class="st-search-box">
+                            <span>⌕</span>
+                            <input type="search" id="stSettlementSearch" placeholder="Search settlements...">
+                        </div>
+
+                        <select id="stStatusFilter">
+                            <option value="all">All Statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="completed">Completed</option>
+                        </select>
+
+                        <select id="stDateFilter">
+                            <option value="all">All Dates</option>
+                            <option value="month">This Month</option>
+                            <option value="last-month">Last Month</option>
+                        </select>
+                    </div>
+
+                    <!--Table-->
+                    <div class="st-table-wrapper">
+                        <table class="st-settlement-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Paid By</th>
+                                    <th>Paid To</th>
+                                    <th>Amount</th>
+                                    <th>Payment Method</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="stSettlementTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="st-empty-state" id="stHistoryEmpty">
+                        <div class="st-empty-icon">▤</div>
+                        <h3>No settlements recorded</h3>
+                        <p>Settlement records will appear here after household payments have been recorded</p>
+                    </div>
+                </section>
+            </div>
+
+            <!--Record/Edit Settlement Modal-->
+            <div class="st-modal-overlay" id="stSettlementModal">
+                <div class="st-modal">
+                    <div class="st-modal-header">
+                        <div>
+                            <h2 id="stModalTitle">Record Settlement</h2>
+                            <p>Enter the details of the payment between household members</p>
+                        </div>
+
+                        <button type="button" class="st-modal-close" id="stCloseModal">&times;</button>
+                    </div>
+
+                    <form id="stSettlementForm">
+                        <div class="st-form-group">
+                            <label for="stSettlementHousehold">Household *</label>
+
+                            <select id="stSettlementHousehold" required>
+                                <option value="">Select household</option>
+                            </select>
+                        </div>
+
+                        <div class="st-form-grid">
+                            <div class="st-form-group">
+                                <label for="stPayer">Paid By *</label>
+                                <select id="stPayer" required>
+                                    <option value="">Select roommate</option>
+                                </select>
+                            </div>
+
+                            <div class="st-form-group">
+                                <label for="stRecipient">Paid To *</label>
+                                <select id="stRecipient" required>
+                                    <option value="">Select roommate</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="st-form-grid">
+                            <div class="st-form-group">
+                                <label for="stAmount">Amount *</label>
+                                <input type="number" id="stAmount" min="0.01" step="0.01" placeholder="Enter amount" required>
+                            </div>,
+
+                            <div class="st-form-group">
+                                <label for="stPaymentDate">Payment Date *</label>
+                                <input type="date" id="stPaymentDate" required>
+                            </div>
+                        </div>
+
+                        <div class="st-form-group">
+                            <label for="stPaymentMethod">Payment Method *</label>
+                            <select id="stPaymentMethod" required>
+                                <option value="">Select payment method</option>
+                                <option value="mpesa">M-Pesa</option>
+                                <option value="cash">Cash</option>
+                                <option value="bank">Bank</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+
+                        <div class="st-form-group">
+                            <label for="stSettlementStatus">Settlement Status</label>
+                            <select id="stSettlementStatus">
+                                <option value="completed">Completed</option>
+                                <option value="pending">Pending Confirmation</option>
+                            </select>
+                        </div>
+
+                        <div class="st-form-group">
+                            <label for="stSettlementNotes">Notes</label>
+                            <textarea id="stSettlementNotes" rows="3" 
+                            maxlength="500" placeholder="Optional payment details..."></textarea>
+                        </div>
+
+                        <p class="st-form-message" id="stFormMessage"></p>
+
+                        <div class="st-modal-actions">
+                            <button type="button" class="st-secondary-btn" id="stCancelSettlement">Cancel</button>
+
+                            <button type="submit" class="st-primary-button" id="stSaveSettlement">Save Settlement</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!--View Settlement Details-->
+            <div class="st-modal-overlay" id="stDetailModal">
+                <div class="st-modal">
+                    <div class="st-modal-header">
+                        <div>
+                            <h2>Settlement Details</h2>
+                            <p>View the recorded payment information</p>
+                        </div>
+
+                        <button type="button" class="st-modal-close" id="stCloseDetailsModal">&times;</button>
+                    </div>
+
+                    <div class="st-details-content" id="stDetailsContent"></div>
+
+                    <div class="st-modal-actions">
+                        <button type="button`" class="st-secondary-btn" id="stCloseDetailsBtn">Close</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
