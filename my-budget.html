@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Manage your RoomieBudget personal budgets, category allocations and spending progress">
+    <title>RoomieBudget | MyBudget</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container mb-app-container" id="appContainer">
+        <!--Shared Sidebar-->
+        <div id="sidebarContainer"></div>
+
+        <!--Main Content-->
+        <main class="main-content mb-main-content">
+            <!--Top navigation-->
+            <header class="topbar mb-topbar">
+                <div class="mb-topbar-left">
+                    <button
+                        type="button"
+                        class="menu-toggle"
+                        id="menuToggle"
+                        aria-label="Toggle navigation"
+                        aria-expanded="false"
+                    >
+                        ☰
+                    </button>
+
+                    <div>
+                        <h1>My Budget</h1>
+                        <p>Plan your money and keep your spending on track</p>
+                    </div>
+                </div>
+
+                <div class="profile">
+                    <span>Welcome!</span>
+                </div>
+
+                <div class="mb-topbar-right">
+                    <span class="mb-currency-label">Currency</span>
+                    <span class="mb-currency-value" id="mbCurrencyDisplay">KES</span>
+                </div>
+            </header>
+
+            <!--Page Content-->
+            <div class="main-content mb-main-content">
+                
+                <!--Page Introduction-->
+                <section class="mb-page-intro">
+                    <div>
+                        <h2>Budget Overview</h2>
+                        <p>Monitor your allocations, expenses and remaining budget.</p>
+                    </div>
+                    <button type="button" class="mb-primary-btn" id="mbCreateBudgetBtn">
+                        <span>+ </span>Create Budget
+                    </button>
+                </section>
+
+                <!--Budget Controls-->
+                <section class="mb-budget controls">
+                    <div class="mb-control-group">
+                        <label for="mbPeriodSelector">Budget Period</label>
+                        <select id="mbPeriodSelector">
+                            <option value="day">Daily</option>
+                            <option value="week">Weekly</option>
+                            <option value="month" selected>Monthly</option>
+                            <option value="year">Annually</option>
+                        </select>
+                    </div>
+
+                    <div class="mp-period-info">
+                        <span class="mb-info-label">Current period</span>
+                        <strong id="mbCurrentPeriod">No active budget</strong>
+                    </div>
+
+                    <button type="button" class="mb-secondary-btn" id="mbManageBudgetBtn">Manage Budgets</button>
+                </section>
+
+                <!--Budget Summary-->
+                <section class="mb-summary-grid">
+                    <article class="mb-summary-card">
+                        <div class="mb-summary-heading">
+                            <span class="mb-summary-icon mb-icon-budget">🔷♦️</span>
+                            <span class="mb-summary-label">Total Budget</span>
+                        </div>
+
+                        <h3 id="mbTotalBudget">KES 0.00</h3>
+                        <p>Your allocated spending limit</p>
+                    </article>
+
+                    <article class="mb-summary-card">
+                        <div class="mb-summary-heading">
+                            <span class="mb-summary-icon mb-icon-spent">↗</span>
+                            <span class="mb-summary-label">Total spent</span>
+                        </div>
+
+                        <h3 id="mbTotalSpent">KES 0.00</h3>
+                        <p>Expenses recorded this period</p>
+                    </article>
+
+                    <article class="mb-summary-card">
+                        <div class="mb-summary-heading">
+                            <span class="mb-summary-icon mb-icon-remaining">💰</span>
+                            <span class="mb-summary-label">Remaining Budget</span>
+                        </div>
+
+                        <h3 id="mbRemainingBudget">KES 0.00</h3>
+                        <p>Available amount to spend</p>
+                    </article>
+
+                    <article class="mb-summary-card">
+                        <div class="mb-summary-heading">
+                            <span class="mb-summary-icon mb-icon-usage">%</span>
+                            <span class="mb-summary-label">Budget Utilization</span>
+                        </div>
+
+                        <h3 id="mbBudgetUtilization">0%</h3>
+                        <p>Percentage of budget spent</p>
+                    </article>
+                </section>
+
+                <!--Overall Budget Progress-->
+                <section class="mb-panel mb-overall-progress">
+                    <div class="mp-panel-heading">
+                        <div>
+                            <h3>Overall Budget Progress</h3>
+                            <p>See how much of your budget you have used</p>
+                        </div>
+
+                        <span class="mb-progress-status" id="myBudgetStatus">No budget</span>
+                    </div>
+
+                    <div class="mb-progress-track">
+                        <div class="mb-progress-fill" id="mbOverallProgressBar" style="width: 0%;"></div>
+                    </div>
+
+                    <div class="mb-progress-labels">
+                        <span id="mbProgressSpentLabel">KES 0.00 spent</span>
+                        <span id="mbProgressTotalLabel">KES 0.00 budget</span>
+                    </div>
+                </section>
+
+                <!--Category Allocations-->
+                <section class="mb-panel mb-category-section">
+                    <div class="mb-panel-heading mb-category-heading">
+                        <div>
+                            <h3>Category Allocations</h3>
+                            <p>Set spending limits and monitor each category</p>
+                        </div>
+
+                        <button type="button" class="mb-outline-btn" id="mbAddAllocation">
+                            + Add Allocation
+                        </button>
+                    </div>
+
+                    <div class="mb-category-summary">
+                        <div>
+                            <span>Allocated to categories</span>
+                            <strong id="mbAllocatedTotal">KES 0.00</strong>
+                        </div>
+
+                        <div>
+                            <span>Unallocated budget</span>
+                            <strong id="mbAllocatedTotal">KES 0.00</strong>
+                        </div>
+                    </div>
+
+                    <div class="mb-allocation-list" id="mbAllocationList">
+                        <div class="mb-empty-state" id="mbAllocationEmpty">
+                            <span class="mb-empty-icon">▤</span>
+                            <h4>No categories allocations yet</h4>
+                            <p>Create a budget and allocate amounts to your spending categories</p>
+                            <button type="button" class="mb-primary-btn" id="mbEmptyAddAllocationBtn">
+                                + Add your first allocation
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!--Budget Information-->
+                <section class="mb-bottom-grid">
+                    <article class="mb-panel mb-budget-insight">
+                        <div class="mb-panel-heading">
+                            <div>
+                                <h3>Budget Insights</h3>
+                                <p>A quick overview of your budget performance</p>
+                            </div>
+                        </div>
+
+                        <div class="mb-insight-list">
+                            <div class="mb-insight-item">
+                                <span class="mb-insight-icon">💠</span>
+                                <div>
+                                    <strong>Category allocation</strong>
+                                    <p id="mbAllocationInsight">No allocations created yet</p>
+                                </div>
+                            </div>
+
+                            <div class="mb-insight-item">
+                                <span class="mb-insight-icon">↗</span>
+                                <div>
+                                    <strong>Spending activity</strong>
+                                    <p id="mbSpendingInsight">No expenses recorded for this period</p>
+                                </div>
+                            </div>
+
+                            <div class="mb-insight-item">
+                                <span class="mb-insight-icon">💰</span>
+                                <div>
+                                    <strong>Budget availability</strong>
+                                    <p id="mbAvailabilityInsight">Create a budget to track your available money.</p>
+                                </div>
+                            </div>
+
+                        </div>
+                    </article>
+
+                    <article class="mb-panel mb-budget-rules">
+                        <div class="mb-panel-heading">
+                            <div>
+                                <h3>Budget Guidelines</h3>
+                                <p>How your budgets work</p>
+                            </div>
+                        </div>
+
+                        <ul>
+                            <li>Each budget period has its own budget</li>
+                            <li>You can create multiple budgets for different periods</li>
+                            <li>Only one budget can be active for a given period</li>
+                            <li>Category allocation help you control spending</li>
+                            <li>Unused money does not automatically roll over into the next period</li>
+                        </ul>
+                    </article>
+                </section>
+            </div>
+
+            <!--Create/Edit Budget Model-->
+            <div class="mb-modal" id="mbBudgetModal" aria-hidden="true">
+                <div class="mb-modal-overlay" data-close-budget-modal></div>
+                <div class="mb-modal-content" role="dialog" aria-modal="true" aria-labelledby="mbBudgetModalTitle">
+                    <div class="mb-modal-header">
+                        <div>
+                            <h3 id="myBudgetModalTitle">Create Budget</h3>
+                            <p>Set your spending limit for a budget period</p>
+                        </div>
+
+                        <button type="button" class="mb-modal-close" id="mbCloseBudgetModal" aria-label="Close">
+                            &times;
+                        </button>
+                    </div>
+
+                    <form id="myBudgetForm">
+                        <div class="mb-form-group">
+                            <label for="mbBudgetName">Budget Name</label>
+                            <input type="text" id="mbBudgetName" name="budgetName" placeholder="e.g. January Budget" required>
+                        </div>
+
+                        <div class="mb-form-row">
+                            <div class="mb-form-group">
+                                <label for="mbBudgetPeriod">Budget Period</label>
+                                <select id="mbBudgetPeriod" name="budgetPeriod" required>
+                                    <option value="day">Daily</option>
+                                    <option value="week">Weekly</option>
+                                    <option value="month">Monthly</option>
+                                    <option value="semester">Semester</option>
+                                    <option value="year">Annually</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-form-group">
+                                <label for="mbBudgetAmount">Budget Amount</label>
+                                <input type="number" id="mbBudgetAmount" name="budgetAmount" min="0.01" step="0.01" placeholder="1000" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-form-row">
+                            <div class="mb-form-group">
+                                <label for="mbBudgetStartDate">Start Date</label>
+                                <input type="date" id="mbBudgetStartDate" name="startDate" required>
+                            </div>
+
+                            <div class="mb-form-group">
+                                <label for="mbBudgetEndDate">End Date</label>
+                                <input type="date" id="mbBudgetEndDate" name="endDate" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-form-group">
+                            <label for="mbBudgetDescription">Description<span>Optional</span></label>
+                            <textarea id="mbBudgetDescription" name="description" rows="3" placeholder="Add notes about this budget..."></textarea>
+                        </div>
+
+                        <div class="mb-form-message" id="myBudgetFormMessage" aria-live="polite"></div>
+
+                        <div class="mb-modal-actions">
+                            <button type="submit" class="mb-secondary-btn" id="mbCancelBudget">Cancel</button>
+                            <button type="submit" class="mb-primary-btn" id="mbSaveBudget">Save Budget</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!--Add/Edit Category Allocation Modal-->
+            <div class="mb-modal" id="mbAllocationModal" aria-hidden="true">
+                <div class="mb-modal-overlay" data-close-allocation-modal></div>
+
+                <div class="mb-modal-content" role="dialog" aria-modal="true" aria-labelledby="mbAllocationModalTitle">
+                    <div class="mb-modal-header">
+                        <div>
+                            <h3 id="mbAllocationModalTitle">Add Category Allocation</h3>
+                        </div>
+
+                        <button type="button" class="mb-modal-close" id="mbCloseAllocationModal" aria-label="Close">
+                            &times;
+                        </button>
+                    </div>
+
+                    <form id="mbAllocationForm">
+                        <div class="mb-form-group">
+                            <label for="mbAllocationCategory">Category</label>
+                            <select id="mbAllocationCategory" name="categoryId" required>
+                                <option value="">Select a category</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-form-group">
+                            <label for="mbAllocationAmount">Allocated Amount</label>
+                            <input type="number" id="mbAllocationAmount" name="allocationAmount" min="0.01" step="0.01" placeholder="e.g. 3000" required>
+                        </div>
+
+                        <div class="mb-allocation-help" id="mbAllocationHelp">Select a category and enter the amount you want to allocate</div>
+
+                        <div class="mb-form-message" id="mbAllocationFormMessage" aria-live="polite"></div>
+                        <div class="mb-modal-actions">
+                            <button type="button" class="mb-secondary-btn" id="mbCancelAllocation">Cancel</button>
+                            <button type="submit" class="mb-primary-btn" id="mbSaveAllocation">Save Allocation</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
