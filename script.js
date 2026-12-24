@@ -4835,3 +4835,898 @@ backToTopButton.addEventListener("click", function () {
     renderAll();
 
 })();
+
+
+/*=========================================
+    ROOMIEBUDGET - SETTLEMENTS MANAGEMENT
+==========================================*/
+
+(function () {
+    "use strict";
+
+    // Storage Keys
+    const EXPENSES_KEY = "roomieExpenses";
+    const HOUSEHOLDS_KEY = "roomieHouseholds";
+    const ROOMMATES_KEY = "roomieRoommates";
+    const SETTLEMENTS_KEY = "roomieSettlements";
+    const SELECTED_HOUSEHOLD_KEY = "roomieSelectedHousehold";
+    const SETTINGS_KEY = "roomieBudgetSettings";
+
+    const page = document.querySelector(".st-app-container");
+    if (!page) return;
+
+    // Element Preferences
+    const el = {
+        householdSelector: document.getElementById("stHouseholdSelector"),
+
+        totalOutstanding: document.getElementById("stTotalOutstanding"),
+        youOwe: document.getElementById("stYouOwe"),
+        owedToYou: document.getElementById("stOwedToYou"),
+        completedCount: document.getElementById("stCompletedCount"),
+
+        balanceStatus: document.getElementById("stBalanceStatus"),
+        balanceSummary: document.getElementById("stBalanceSummary"),
+
+        settlementMode: document.getElementById("stSettlementMode"),
+        suggestionsList: document.getElementById("stSuggestionsList"),
+
+        historyCount: document.getElementById("stHistoryCount"),
+        search: document.getElementById("stSettlementSearch"),
+        statusFilter: document.getElementById("stStatusFilter"),
+        dateFilter: document.getElementById("stDateFilter"),
+        tableBody: document.getElementById("stSettlementTableBody"),
+        historyEmpty: document.getElementById("stHistoryEmpty"),
+
+        recordButton: document.getElementById("stRecordSettlementBtn"),
+
+        modal: document.getElementById("stSettlementModal"),
+        modalTitle: document.getElementById("stModalTitle"),
+        closeModal: document.getElementById("stCloseModal"),
+        form: document.getElementById("stSettlementForm"),
+
+        settlementHousehold: document.getElementById("stSettlementHousehold"),
+        payer: document.getElementById("stPayer"),
+        recipient: document.getElementById("stRecipient"),
+        amount: document.getElementById("stAmount"),
+        paymentDate: document.getElementById("stPaymentDate"),
+        paymentMethod: document.getElementById("stPaymentMethod"),
+        settlementStatus: document.getElementById("stSettlementStatus"),
+        notes: document.getElementById("stSettlementNotes"),
+
+        formMessage: document.getElementById("stFormMessage"),
+        cancelSettlement: document.getElementById("stCancelSettlement"),
+        saveSettlement: document.getElementById("stSaveSettlement"),
+
+        detailsModal: document.getElementById("stDetailsModal"),
+        closeDetailsModal: document.getElementById("stCloseDetailsModal"),
+        detailsContent: document.getElementById("stDetailsContent"),
+        closeDetailsButton: document.getElementById("stCloseDetailsBtn")
+    };
+
+    // Storage Helpers
+    function loadArray(key) {
+        try {
+            const data = JSON.parse(localStorage.getItem(key) || "[]");
+            return Array.isArray(data) ? data :[];
+        } catch(error) {
+            console.error(`Could not load ${key}:`,error);
+            return [];
+        }
+    }
+
+    function saveArray(key, data) {
+        localStorage.setItem(key, JSON.stringify(data));
+    }
+
+    function loadSettings() {
+        try {
+            return JSON.parse (
+                localStorage.getItem(SETTINGS_KEY) || "{}"
+            );
+        } catch (error) {
+            return {};
+        }
+    }
+
+    let households = loadArray(HOUSEHOLDS_KEY);
+    let roommates = loadArray(ROOMMATES_KEY);
+    let expenses = loadArray(EXPENSES_KEY);
+    let settlements = loadArray(SETTLEMENTS_KEY);
+    let settings = loadSettings();
+
+    let selectedHouseholdId = localStorage.getItem(SELECTED_HOUSEHOLD_KEY) || "";
+    let editingSettlementId = null;
+
+    // General Helpers
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;",
+        })[character]);
+    }
+
+    function formatMoney(amount) {
+        const currency = settings.currency || "KES";
+
+        return new Intl.NumberFormat("en-KE", {
+            style: "currency",
+            currency: currency,
+            minimumFractionDigits: 2
+        }).format(Number(amount) || 0);
+    }
+
+    function toCents(amount) {
+        return Math.round((Number(amount) || 0)* 100);
+    }
+
+    function fromCents(amount) {
+        return amount / 100;
+    }
+
+    function getToday() {
+        const date = new Date();
+        const localDate = new Date(date.getTime() - date.getTimezoneOffset()* 60000);
+
+        return localDate.toISOString().split("T")[0];
+    }
+
+    function getHousehold(householdId) {
+        return households.find(household => household.id === householdId);
+    }
+
+    function getSelectedHousehold() {
+        return getHousehold(selectedHouseholdId);
+    }
+
+    function getHouseHoldSettlements(householdId) {
+        return settlements.filter(settlement => settlement.householdId === householdId);
+    }
+
+    function getHouseholdExpenses(householdId) {
+        return expenses.filter(expense => expense.type === "shared" && expense.householdId === householdId);
+    }
+
+    function getMemberName(memberId, fallback = "Unknown member") {
+        const roommate = roommates.find(member => member.id === memberId);
+
+        return roommate?.fullName || fallback;
+    }
+
+    // Household Selection
+    function renderHouseholdSelector() {
+        const activeHouseholds = households.filter(household => household.status === "active");
+
+        if(!activeHouseholds.some(household => household.id === selectedHouseholdId)) {
+            selectedHouseholdId = activeHouseholds[0]?.id || "";
+        }
+
+        localStorage.setItem(SELECTED_HOUSEHOLD_KEY, selectedHouseholdId);
+
+        const options = activeHouseholds.map(household => `<option value = "${escapeHTML(household.id)}"> ${escapeHTML(household.name)}</option>`).join("");
+
+        if(el.householdSelector) {
+            el.householdSelector.innerHTML = `<option value = "">SelectHousehold</option> ${options}`;
+
+            el.householdSelector.value = selectedHouseholdId;
+        }
+
+    }
+
+    // Calculate Roommate Balances
+    function calculateBalances(householdId, excludedSettlementId = null) {
+        const balances = {};
+        const memberName = {};
+
+        function addMember(id, name){
+            if(!id) return;
+            if(!balances[id]) {
+                balances[id] = 0;
+            }
+            if(name) {
+                memberName[id] = name;
+            }
+        }
+
+        // Include current and inactive household members
+        roommates.filter(member => member.householdId === householdId)
+                .forEach(member => {
+                    addMember(member.id, member.fullName);
+                });
+
+        const householdExpenses = getHouseholdExpenses(householdId);
+
+        // Calculate contributions from shared expenses
+        householdExpenses.forEach(expense => {
+            const amount = toCents(expense.amount);
+
+            addMember(expense.paidByMemberId, expense.paidByName);
+
+            // The person who paid receives credit for the full amount
+            balances[expense.paidByMemberId] += amount;
+
+            // Each participant is responsible for their share
+            (expense.participants || []).forEach(participant => {
+                addMember(participant.roommateId, participant.name);
+
+                balances[participant.roommateId] -= toCents(participant.shareAmount);
+            });
+        });
+
+        // Apply completed settlements only
+        getHouseHoldSettlements(householdId)
+            .filter(settlement => settlement.status === "completed" && settlement.id !== excludedSettlementId)
+            .forEach(settlement => {
+                addMember(settlement.payerId, settlement.payerName);
+                addMember(settlement.recipientId, settlement.recipientName);
+
+                const amount = toCents(settlement.amount);
+
+                balances[settlement.payerId] += amount; //Debtor pays; their outstanding debt decreases
+                balances[settlement.recipientId] -= amount; //Creditor receives; their outstanding credit decreases
+            });
+
+        return Object.keys(balances).map(id => ({
+            id, name: memberName[id] || getMemberName(id), balance: balances[id]
+        }));
+
+    }
+
+    // Generate Settlement Suggestions
+    function generateSuggestion(householdId) {
+        const balances = calculateBalances(householdId);
+        const debtors = balances
+            .filter(member => member.balance < 0)
+            .map(member => ({
+                ...member, remaining: Math.abs(member.balance)
+            }))
+            .sort((a, b) => b.remaining - a.remaining);
+
+        const creditors = balances
+            .filter(member => member.balance > 0)
+            .map(member => ({
+                ...member, remaining: member.balance
+            }))
+            .sort((a, b) => b.remaining - a.remaining);
+
+        const suggestions = [];
+
+        let debtorIndex=0;
+        let creditorIndex=0;
+        while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
+            const debtor = debtors[debtorIndex];
+            const creditor = creditors[creditorIndex];
+
+            const amount = Math.min(debtor.remaining, creditor.remaining);
+            if(amount > 0) {
+                suggestions.push({
+                    householdId,
+                    payerId: debtor.id,
+                    payerName: debtor.name,
+                    recipientId: creditor.id,
+                    recipientName: creditor.name,
+                    amount: fromCents(amount)
+                });
+            }
+
+            debtor.remaining -= amount;
+            creditor.remaining -= amount;
+            if(debtor.remaining === 0) debtorIndex++;
+            if(creditor.remaining === 0) creditorIndex++;
+        }
+
+        return suggestions;
+    }
+
+    // Render Balance Overview
+    function renderBalances() {
+        const household = getSelectedHousehold();
+
+        if(!household) {
+            el.totalOutstanding.textContent = formatMoney(0);
+            el.youOwe.textContent = formatMoney(0);
+            el.owedToYou.textContent = formatMoney(0);
+            el.completedCount.textContent = "0";
+            el.balanceStatus.textContent = "No household selected";
+            el.balanceSummary.innerHTML = `<p>Select or create an active household to view balances.</p>`;
+
+            return;
+        }
+
+        const balances = calculateBalances(household.id);
+        const totalOwed = balances
+            .filter(member => member.balance < 0)
+            .reduce((total, member) => total + Math.abs(member.balance), 0);
+        
+        const totalOwedToMembers = balances
+            .filter(member => member.balance > 0)
+            .reduce((total, member) => total + member.balance, 0);
+
+        const outstanding = Math.min(totalOwed, totalOwedToMembers);
+        const completed = getHouseHoldSettlements(household.id)
+            .filter(settlement => settlement.status === "completed");
+
+        el.totalOutstanding.textContent = formatMoney(fromCents(outstanding));
+        el.youOwe.textContent = formatMoney(fromCents(totalOwed));
+        el.owedToYou.textContent = formatMoney(fromCents(totalOwedToMembers));
+        el.completedCount.textContent = completed.length;
+
+        if(outstanding === 0) {
+            el.balanceStatus.textContent = "All balances settled";
+        } else {
+            el.balanceStatus.textContent = "Outstanding balances";
+        }
+
+        el.balanceSummary.innerHTML = balances
+            .filter(member => member.balance !== 0)
+            .sort((a, b) => a.balance - b.balance)
+            .map(member => `
+                <div class = "st-balance-item">
+                    <div>
+                        <strong>${escapeHTML(member.name)}</strong>
+                        <small>${member.balance < 0 ? "Owes":"Is owed"}
+                    </div>
+
+                    <strong class="${member.balance < 0 ? "st-negative-balance":"st-positive-balance"}">
+                        ${formatMoney(fromCents(Math.abs(member.balance)))}
+                    </strong>
+                </div>
+                `).join("") || `<p>Everyone is financially settled in this household</p>`;
+    }
+
+    // Render Settlement Suggestion
+    function renderSuggestion() {
+        const household = getSelectedHousehold();
+        const preference = settings.settlementPreference || "manual";
+
+        el.settlementMode.textContent = preference === "automatic" ?"Automatic Calculation" : "Manual Confirmation";
+
+        if(!household) {
+            el.suggestionsList.innerHTML =`<p>Select a household to view settlement suggestions</p>`;
+            return;
+        }
+        const suggestions = generateSuggestion(household.id);
+        if(!suggestions.length) {
+            el.suggestionsList.innerHTML =`<p>No outstanding settlements. Everyone is up to date!</p>`;
+            return;
+        }
+
+        el.suggestionsList.innerHTML = suggestions.map((suggestion, index) => `
+            <div class="st-suggestion-item">
+                <div>
+                    <strong>${escapeHTML(suggestion.payerName)} -> ${escapeHTML(suggestion.recipientName)}</strong>
+                    <p>${formatMoney(suggestion.amount)}</p>
+                </div>
+
+                <button type="button" class="st-secondary-btn" data-suggestion-index="${index}">
+                    RecordPayment
+                </button>
+            </div>
+        `).join("");
+
+        el.suggestionsList.querySelectorAll(
+            "[data-suggestion-index]"
+        ).forEach(button => {
+            button.addEventListener("click", () => {
+                const suggestion = suggestions[Number(button.dataset.suggestionIndex)];
+
+                openSettlementModal(suggestion);
+            });
+        });
+    }
+
+    //Render Settlement History
+    function renderHistory() {
+        const household = getSelectedHousehold();
+
+        if(!household) {
+            el.tableBody.innerHTML = "";
+            el.historyCount.textContent = "0";
+            el.historyEmpty.style.display = "block";
+            return;
+        }
+
+        const searchTerm = el.search.value.trim().toLowerCase();
+        const status = el.statusFilter.value;
+        const dateFilter = el.dateFilter.value;
+        const today = new Date();
+        const currentMonth = today.getMonth();
+        const currentYear = today.getFullYear();
+
+        let records = getHouseHoldSettlements(household.id);
+        records = records.filter(settlement => {
+            const searchText = [settlement.payerName, settlement.recipientName, settlement.paymentMethod, settlement.notes].join("").toLowerCase();
+            const matchesSearch = searchText.includes(searchTerm);
+            const matchesStatus = status === "all" || settlement.status === status;
+            const paymentDate =new Date(`${settlement.paymentDate}T00:00:00`);
+
+            let matchesDate = true;
+            if(dateFilter === "month") {
+                matchesDate = paymentDate.getMonth() === currentMonth.getMonth() && paymentDate.getFullYear() === currentYear;
+            }
+
+            if(dateFilter === "last-month") {
+                const lastMonth = new Date(currentYear, currentMonth - 1, 1);
+            }
+
+            matchesDate = paymentDate.getMonth() === lastMonth.getMonth() && paymentDate.getFullYear() === lastMonth.getFullYear();
+            return matchesSearch && matchesStatus && matchesDate;
+        });
+
+        records.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
+
+        el.historyCount.textContent = records.length;
+        el.historyEmpty.style.display = records.length ? "none":"block";
+        el.tableBody.innerHTML = records.map(settlement => `
+            <tr>
+                <td>${escapeHTML(settlement.paymentDate)}</td>
+                <td>${escapeHTML(settlement.payerName)}</td>
+                <td>${escapeHTML(settlement.recipientName)}</td>
+                <td>${escapeHTML(settlement.paymentMethod)}</td>
+                <td>${formatMoney(settlement.amount)}</td>
+                <td><span class="st-status-badge ${settlement.status}">
+                    ${escapeHTML(settlement.status)}
+                </span></td>
+                <td>
+                    <button type="button" class="st-action-btn" data-action="view" data-id="${escapeHTML(settlement.id)}">
+                        View
+                    </button>
+                    <button type="button" class="st-action-btn" data-action="edit" data-id="${escapeHTML(settlement.id)}">
+                        Edit
+                    </button>
+                    <button type="button" class="st-action-btn" data-action="delete" data-id="${escapeHTML(settlement.id)}
+                        Delete
+                    </button>
+            `).join("");
+    }
+
+    // Render Settlement Household Options
+    function renderSettlementHouseholdOptions() {
+        const households = loadArray(HOUSEHOLDS_KEY);
+
+        const activeHouseholds = households.filter(household => household.status !== "archived");
+        if(!el.settlementHousehold) return;
+        if(activeHouseholds.length === 0) {
+            el.settlementHousehold.innerHTML = `<option value = "">No active households available</option>`;
+            el.settlementHousehold.disabled = true;
+            return;
+        }
+
+        el.settlementHousehold.disabled = false;
+
+        const selectedHouseholdId = el.householdSelector?.value || localStorage.getItem(SELECTED_HOUSEHOLD_KEY) || "";
+
+        const options = activeHouseholds.map(household => `
+            <option value = "${escapeHTML(household.id)}">
+                ${escapeHTML(household.name)}
+            </option>
+        `).join("");
+
+        el.settlementHousehold.innerHTML = `
+            <option value = "">Select household</option>
+            ${options}
+        `;
+
+        if(activeHouseholds.some(household => household.id === selectedHouseholdId)) {
+            el.settlementHousehold.value = selectedHouseholdId;
+        }
+    }
+
+    // Render Partcipants/members of a household
+    function renderSettlementParticipants(
+        householdId = el.settlementHousehold.value,
+        selectedPayer = "",
+        selectedRecipient = ""
+    ) {
+        if(!householdId) {
+            el.payer.innerHTML = '<option value = "">Select household first</option>';
+            el.recipient.innerHTML = `<option value = "">Select household first</option>`;
+
+            return;
+        }
+
+         const membersMap = new Map();
+        // Include current and inactive household members
+        roommates
+            .filter(roommate => roommate.householdId === householdId)
+            .forEach(roommate => {
+                membersMap.set(roommate.id, {
+                    id: roommate.id, name: roommate.fullName
+                });
+            });
+
+        // Include historical payers and participants.
+        expenses
+            .filter(expense => expense.type === "shared" && expense.householdId === householdId)
+            .forEach(expense => {
+                if(expense.paidByMemberId) {
+                    membersMap.set(expense.paidByMemberId, {
+                        id:expense.paidByMemberId, name: expense.paidByMemberId || "Former member"});
+                }
+
+            (expense.participants || []).forEach(participant => {
+                if(participant.roommateId) {
+                    membersMap.set(participant.roommateId, {
+                        id: participant.roommateId, name: participant.name || "Former member"
+                    });
+                }
+            });
+            });
+
+        const members = [...membersMap.values()];
+        if(members.length === 0) {
+            el.payer.innerHTML = `<option value = "">No participants available</option>`;
+            el.recipient.innerHTML = `option value = "">No participants available</option>`;
+
+            return;
+        }
+
+        const options = members.map(member => `
+            <option value = "${escapeHTML(member.id)}">
+                ${escapeHTML(member.name)}
+            </option>
+        `).join("");
+
+        el.payer.innerHTML = `<option value = "">Select payer</option> ${options}`;
+        el.recipient.innerHTML = `<option value = "">Select recipient</option> ${options}`;
+        el.payer.value = selectedPayer;
+        el.recipient.value = selectedRecipient;
+    }
+
+    // function renderSettlementParticipants(
+    //     householdId = el.settlementHousehold.value,
+    //     selectedPayer = "",
+    //     selectedRecipient = ""
+    // ) {
+    //     console.log("Settlement household:", householdId);
+
+    //     if (!householdId) {
+    //         console.warn("No household selected.");
+
+    //         el.payer.innerHTML = '<option value="">Select household first</option>';
+    //         el.recipient.innerHTML = '<option value="">Select household first</option>';
+    //         return;
+    //     }
+
+    //     // Reload the latest data directly from localStorage.
+    //     const allRoommates = loadArray(ROOMMATES_KEY);
+    //     const allExpenses = loadArray(EXPENSES_KEY);
+
+    //     console.log("All roommates:", allRoommates);
+
+    //     // Get roommates belonging to the selected household.
+    //     const householdMembers = allRoommates.filter(
+    //         roommate => String(roommate.householdId) === String(householdId)
+    //     );
+
+    //     console.log("Matching household members:", householdMembers);
+
+    //     const membersMap = new Map();
+
+    //     householdMembers.forEach(roommate => {
+    //         membersMap.set(String(roommate.id), {
+    //             id: String(roommate.id),
+    //             name: roommate.fullName || "Unnamed member"
+    //         });
+    //     });
+
+    //     // Include historical participants and payers.
+    //     allExpenses
+    //         .filter(expense =>
+    //             expense.type === "shared" &&
+    //             String(expense.householdId) === String(householdId)
+    //         )
+    //         .forEach(expense => {
+
+    //             if (expense.paidByMemberId) {
+    //                 membersMap.set(String(expense.paidByMemberId), {
+    //                     id: String(expense.paidByMemberId),
+    //                     name: expense.paidByName || "Former member"
+    //                 });
+    //             }
+
+    //             (expense.participants || []).forEach(participant => {
+    //                 if (participant.roommateId) {
+    //                     membersMap.set(String(participant.roommateId), {
+    //                         id: String(participant.roommateId),
+    //                         name: participant.name || "Former member"
+    //                     });
+    //                 }
+    //             });
+    //         });
+
+    //     const members = [...membersMap.values()];
+
+    //     console.log("Final settlement participants:", members);
+
+    //     const options = members.map(member => `
+    //         <option value="${escapeHTML(member.id)}">
+    //             ${escapeHTML(member.name)}
+    //         </option>
+    //     `).join("");
+
+    //     el.payer.innerHTML = `
+    //         <option value="">Select payer</option>
+    //         ${options}
+    //     `;
+
+    //     el.recipient.innerHTML = `
+    //         <option value="">Select recipient</option>
+    //         ${options}
+    //     `;
+
+    //     el.payer.value = selectedPayer;
+    //     el.recipient.value = selectedRecipient;
+
+    //     console.log("Payer dropdown options:", el.payer.options.length);
+    //     console.log("Recipient dropdown options:", el.recipient.options.length);
+    // }
+
+    // Modal Management
+    function openSettlementModal(suggestion = null, settlement = null) {
+        renderSettlementHouseholdOptions();
+        editingSettlementId = settlement?.id || null;
+        const householdId = settlement?.householdId || suggestion?.householdId || selectedHouseholdId;
+
+        el.form.reset();
+        el.modalTitle.textContent = settlement ?"Edit Settlement":"Record Settlement";
+        el.settlementHousehold.value = householdId;
+
+        renderSettlementParticipants(
+            householdId, 
+            settlement?.payerId || suggestion?.payerId || "", 
+            settlement?.recipientId || suggestion?.recipientId || "");
+
+        el.amount.value = settlement?.amount || suggestion?.amount || "";
+        el.paymentDate.value = settlement?.paymentDate || getToday();
+        el.paymentMethod.value = settlement?.paymentMethod || "mpesa";
+        el.settlementStatus.value = settlement?.status || "pending";
+        el.notes.value = settlement?.notes || "";
+        el.formMessage.textContent = "";
+        el.modal.style.display = "flex";
+    }
+
+    function closeSettlementModal() {
+        el.modal.style.display = "none";
+        editingSettlementId = null;
+    }
+
+    function closeDetailsModal() {
+        el.detailsModal.style.display = "none";
+    }
+
+    // Validate Settlement
+    function validateSettlement(data) {
+        if(!data.householdId) {
+            return "Please select a household.";
+        }
+        
+        if(!data.payerId || !data.recipientId) {
+            return "Please select both the payer and recipient";
+        }
+
+        if(data.payerId === data.recipientId) {
+            return "The payer and recipient must be different people";
+        }
+
+        if(!Number.isFinite(data.amount) || data.amount <= 0) {
+            return "Enter a valid amount greater than zero";
+        }
+
+        if(!data.paymentDate) {
+            return "Please select a payment date";
+        }
+
+        const householdMembers = roommates.filter(member => member.householdId === data.householdId);
+
+        if(!householdMembers.some(member => member.id === data.payerId) || !householdMembers.some(member => member.id === data.recipientId)) {
+            return "Both people must belong to the selected household";
+        }
+
+        // Calculate balances excluding the settlement being edited
+        const balances = calculateBalances(data.householdId, editingSettlementId);
+        const payer = balances.find(member => member.id === data.payerId);
+        const recipient = balances.find(member => member.id === data.recipientId);
+        if(!payer || !recipient) {
+            return "Could not calculate the selected members' balances";
+        }
+        const amountCents = toCents(data.amount);
+        if(payer.balance >= 0) {
+            return "The selected payer does not currently owe money";
+        }
+
+        if(recipient.balance <= 0) {
+            return "The selected recipient is not currently owed money";
+        }
+
+        if(amountCents > Math.abs(payer.balance) || amountCents > recipient.balance) {
+            return "The settlement amount exceeds the outstanding balance";
+        }
+
+        return "";
+    }
+
+    function handleSettlementSubmit(event) {
+        event.preventDefault();
+
+        const data = {
+            householdId: el.settlementHousehold.value,
+            payerId: el.payer.value,
+            recipientId: el.recipient.value,
+            amount: Number(el.amount.value),
+            paymentDate: el.paymentDate.value,
+            paymentMethod: el.paymentMethod.value,
+            status: el.settlementStatus.value,
+            notes: el.notes.value.trim()
+        };
+
+        const error = validateSettlement(data);
+        if(error) {
+            el.formMessage.textContent = error;
+            return;
+        }
+
+        const now = new Date().toISOString();
+        const settlement = {
+            id: editingSettlementId || ("settlement-" + Date.now()),
+            ...data,
+            payerName: getMemberName(data.payerId),
+            recipientName: getMemberName(data.recipientId),
+            createdAt: editingSettlementId ? settlements.find(item => item.id === editingSettlementId)
+            ?.createdAt || now : now,
+            updatedAt: now
+        };
+
+        if(editingSettlementId) {
+            settlements = settlements.map(item => item.id === editingSettlementId ? settlement:item)
+        } else {
+            settlements.push(settlement);
+        }
+
+        saveArray(SETTLEMENTS_KEY, settlements);
+        closeSettlementModal();
+        renderAll();
+    }
+
+    // View Settlement Details
+    function viewSettlement(id) {
+        const settlement = settlements.find(item => item.id === id);
+        if(!settlement) return;
+
+        const household = getHousehold(settlement.householdId);
+
+        el.detailsContent.innerHTML = `
+        <div class = "st-detail-item">
+            <span>Household</span>
+            <strong>${escapeHTML(household?.name || "Unknown")}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Paid By</span>
+            <strong>${escapeHTML(settlement.payerName)}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Received By</span>
+            <strong>${escapeHTML(settlement.recipientName)}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Amount</span>
+            <strong>${escapeHTML(settlement.amount)}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Payment Date</span>
+            <strong>${escapeHTML(settlement.paymentDate)}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Payment Method</span>
+            <strong>${escapeHTML(settlement.paymentMethod)}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Status</span>
+            <strong>${escapeHTML(settlement.status)}</strong>
+        </div>
+
+        <div class = "st-detail-item">
+            <span>Notes</span>
+            <p>${escapeHTML(settlement.notes || "No notes added.")}</p>
+        </div>
+        `;
+        el.detailsModal.style.display = "flex";
+    }
+
+    // Delete Settlement
+    function deleteSettlement(id) {
+        const settlement = settlements.find(item => item.id === id);
+        if(!settlement) return;
+
+        const confirmed = confirm(`Delete this settlement of ${formatMoney(settlement.amount)}?`);
+        if(!confirmed) return;
+
+        settlements = settlements.filter(item => item.id !== id);
+
+        saveArray(SETTLEMENTS_KEY, settlements);
+        renderAll();
+    }
+
+    // Event Listeners
+    el.householdSelector.addEventListener("change", () => {
+        selectedHouseholdId = el.householdSelector.value;
+        localStorage.setItem(SELECTED_HOUSEHOLD_KEY, selectedHouseholdId);
+
+        renderAll();
+    });
+
+    el.settlementHousehold.addEventListener("change", function() {
+        renderSettlementParticipants(this.value);
+    });
+
+    el.recordButton.addEventListener("click", () => {
+        openSettlementModal();
+    });
+
+    el.closeModal.addEventListener("click", closeSettlementModal);
+    el.cancelSettlement.addEventListener("click", closeSettlementModal);
+    el.form.addEventListener("submit", handleSettlementSubmit);
+    el.closeDetailsModal.addEventListener("click", closeDetailsModal);
+    el.closeDetailsButton.addEventListener("click", closeDetailsModal);
+    el.search.addEventListener("input", renderHistory);
+    el.statusFilter.addEventListener("change", renderHistory);
+    el.dateFilter.addEventListener("change", renderHistory);
+    el.tableBody.addEventListener("click", event => {
+        const button = event.target.closest("[data-action]");
+        if(!button) return;
+
+        const id = button.dataset.id;
+        const action = button.dataset.action;
+        if(action === "view") {
+            viewSettlement(id);
+        }
+
+        if(action === "edit") {
+            const settlement = settlements.find(item => item.id === id);
+            if(settlement) {
+                openSettlementModal(null, settlement);
+            }
+        }
+
+        if(action === "delete") {
+            deleteSettlement(id);
+        }
+    });
+
+    function renderAll() {
+        households = loadArray(HOUSEHOLDS_KEY);
+        roommates = loadArray(ROOMMATES_KEY);
+        settlements = loadArray(SETTLEMENTS_KEY);
+        expenses = loadArray(EXPENSES_KEY);
+        settings = loadSettings();
+
+        renderBalances();
+        renderHistory();
+        renderHouseholdSelector();
+        renderSuggestion();
+        renderSettlementHouseholdOptions();
+        renderSettlementParticipants();
+    }
+
+    // Update the page when another browser tab/page changes the data
+    window.addEventListener("storage", event => {
+        const relevantKeys = [
+            EXPENSES_KEY, HOUSEHOLDS_KEY, ROOMMATES_KEY, SETTLEMENTS_KEY, SETTINGS_KEY
+        ];
+
+        if(relevantKeys.includes(event.key)) {
+            renderAll();
+        }
+    });
+
+    renderAll();
+
+})(); 
