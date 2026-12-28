@@ -44,7 +44,7 @@
             </header>
 
             <!--Page Content-->
-            <div class="main-content mb-main-content">
+            <div class="page-content mb-page-content">
                 
                 <!--Page Introduction-->
                 <section class="mb-page-intro">
@@ -58,7 +58,14 @@
                 </section>
 
                 <!--Budget Controls-->
-                <section class="mb-budget controls">
+                <section class="mb-budget-controls">
+                    <div class="mb-control-group">
+                        <label for="myBudgetSelector">Active Budget</label>
+                        <select id="myBudgetSelector">
+                            <option value="">No budget selected</option>
+                        </select>
+                    </div>
+
                     <div class="mb-control-group">
                         <label for="mbPeriodSelector">Budget Period</label>
                         <select id="mbPeriodSelector">
@@ -69,12 +76,12 @@
                         </select>
                     </div>
 
-                    <div class="mp-period-info">
+                    <div class="mb-period-info">
                         <span class="mb-info-label">Current period</span>
                         <strong id="mbCurrentPeriod">No active budget</strong>
                     </div>
 
-                    <button type="button" class="mb-secondary-btn" id="mbManageBudgetBtn">Manage Budgets</button>
+                    <button type="button" class="mb-secondary-btn" id="mbManageBudgetsBtn">Manage Budgets</button>
                 </section>
 
                 <!--Budget Summary-->
@@ -122,13 +129,13 @@
 
                 <!--Overall Budget Progress-->
                 <section class="mb-panel mb-overall-progress">
-                    <div class="mp-panel-heading">
+                    <div class="mb-panel-heading">
                         <div>
                             <h3>Overall Budget Progress</h3>
                             <p>See how much of your budget you have used</p>
                         </div>
 
-                        <span class="mb-progress-status" id="myBudgetStatus">No budget</span>
+                        <span class="mb-progress-status" id="mbBudgetStatus">No budget</span>
                     </div>
 
                     <div class="mb-progress-track">
@@ -149,7 +156,7 @@
                             <p>Set spending limits and monitor each category</p>
                         </div>
 
-                        <button type="button" class="mb-outline-btn" id="mbAddAllocation">
+                        <button type="button" class="mb-outline-btn" id="mbAddAllocationBtn">
                             + Add Allocation
                         </button>
                     </div>
@@ -162,7 +169,7 @@
 
                         <div>
                             <span>Unallocated budget</span>
-                            <strong id="mbAllocatedTotal">KES 0.00</strong>
+                            <strong id="mbUnallocatedTotal">KES 0.00</strong>
                         </div>
                     </div>
 
@@ -241,7 +248,7 @@
                 <div class="mb-modal-content" role="dialog" aria-modal="true" aria-labelledby="mbBudgetModalTitle">
                     <div class="mb-modal-header">
                         <div>
-                            <h3 id="myBudgetModalTitle">Create Budget</h3>
+                            <h3 id="mbBudgetModalTitle">Create Budget</h3>
                             <p>Set your spending limit for a budget period</p>
                         </div>
 
@@ -250,7 +257,7 @@
                         </button>
                     </div>
 
-                    <form id="myBudgetForm">
+                    <form id="mbBudgetForm">
                         <div class="mb-form-group">
                             <label for="mbBudgetName">Budget Name</label>
                             <input type="text" id="mbBudgetName" name="budgetName" placeholder="e.g. January Budget" required>
@@ -291,10 +298,10 @@
                             <textarea id="mbBudgetDescription" name="description" rows="3" placeholder="Add notes about this budget..."></textarea>
                         </div>
 
-                        <div class="mb-form-message" id="myBudgetFormMessage" aria-live="polite"></div>
+                        <div class="mb-form-message" id="mbBudgetFormMessage" aria-live="polite"></div>
 
                         <div class="mb-modal-actions">
-                            <button type="submit" class="mb-secondary-btn" id="mbCancelBudget">Cancel</button>
+                            <button type="button" class="mb-secondary-btn" id="mbCancelBudget">Cancel</button>
                             <button type="submit" class="mb-primary-btn" id="mbSaveBudget">Save Budget</button>
                         </div>
                     </form>
@@ -309,6 +316,7 @@
                     <div class="mb-modal-header">
                         <div>
                             <h3 id="mbAllocationModalTitle">Add Category Allocation</h3>
+                            <p>Assign part of your budget to a category</p>
                         </div>
 
                         <button type="button" class="mb-modal-close" id="mbCloseAllocationModal" aria-label="Close">
