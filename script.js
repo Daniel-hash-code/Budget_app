@@ -5730,3 +5730,1087 @@ backToTopButton.addEventListener("click", function () {
     renderAll();
 
 })(); 
+
+
+/*========================================
+    ROOMIEBUDGET - MY BUDGET MANAGEMENT
+=========================================*/
+
+(function() {
+    "use strict";
+
+    // Only run on the My Budget page.
+    const page = document.querySelector(".mb-app-container");
+    if(!page) return;
+
+    // Local Storage Keys
+    const BUDGET_KEY = "roomieBudgets";
+    const ALLOCATIONS_KEY = "roomieBudgetAllocations";
+    const EXPENSES_KEY = "roomieExpenses";
+    const CATEGORIES_KEY = "roomieCategories";
+    const SETTINGS_KEY = "roomieBudgetSettings";
+    const SELECTED_BUDGET_KEY = "roomieSelectedBudget";
+
+    // Page Elements
+    const el = {
+        // Budget controls
+        budgetSelector: document.getElementById("mbBudgetSelector"),
+        periodSelector: document.getElementById("mbPeriodSelector"),
+        currentPeriod: document.getElementById("mbCurrentPeriod"),
+        createBudgetBtn: document.getElementById("mbCreateBudgetBtn"),
+        manageBudgetsBtn: document.getElementById("mbManageBudgetsBtn"),
+
+        // Summary cards
+        totalBudget: document.getElementById("mbTotalBudget"),
+        totalSpent: document.getElementById("mbTotalSpent"),
+        remainingBudget: document.getElementById("mbRemainingBudget"),
+        budgetUtilization: document.getElementById("mbBudgetUtilization"),
+
+        // Overall Progress
+        budgetStatus: document.getElementById("mbBudgetStatus"),
+        overallProgressBar: document.getElementById("mbOverallProgressBar"),
+        progressSpentLabel: document.getElementById("mbProgressSpentLabel"),
+        progressTotalLabel: document.getElementById("mbProgressTotalLabel"),
+
+        // Category allocations
+        addAllocationBtn: document.getElementById("mbAddAllocationBtn"),
+        emptyAddAllocationBtn: document.getElementById("mbEmptyAddAllocationBtn"),
+        allocatedTotal: document.getElementById("mbAllocatedTotal"),
+        unallocatedTotal: document.getElementById("mbUnallocatedTotal"),
+        allocationList: document.getElementById("mbAllocationList"),
+        allocationEmpty: document.getElementById("mbAllocationEmpty"),
+
+        // Insights
+        allocationInsight: document.getElementById("mbAllocationInsight"),
+        spendingInsight: document.getElementById("mbSpendingInsight"),
+        availabilityInsight: document.getElementById("mbAvailabilityInsight"),
+
+        // Budget Modal
+        budgetModal: document.getElementById("mbBudgetModal"),
+        budgetModalTitle: document.getElementById("mbBudgetModalTitle"),
+        closebudgetModal: document.getElementById("mbCloseBudgetModal"),
+        budgetForm: document.getElementById("mbBudgetForm"),
+        cancelBudget: document.getElementById("mbCancelBudget"),
+        budgetName: document.getElementById("mbBudgetName"),
+        budgetPeriod: document.getElementById("mbBudgetPeriod"),
+        budgetAmount: document.getElementById("mbBudgetAmount"),
+        budgetStartDate: document.getElementById("mbBudgetStartDate"),
+        budgetEndDate: document.getElementById("mbBudgetEndDate"),
+        budgetDescription: document.getElementById("mbBudgetDescription"),
+        budgetFormMessage: document.getElementById("mbBudgetFormMessage"),
+        saveBudgetBtn: document.getElementById("mbSaveBudget"),
+
+        // Allocation modal
+        allocationModal: document.getElementById("mbAllocationModal"),
+        allocationModalTitle: document.getElementById("mbAllocationModalTitle"),
+        closeAllocationModal: document.getElementById("mbCloseAllocationModal"),
+        allocationForm: document.getElementById("mbAllocationForm"),
+        cancelAllocation: document.getElementById("mbCancelAllocation"),
+        allocationCategory: document.getElementById("mbAllocationCategory"),
+        allocationAmount: document.getElementById("mbAllocationAmount"),
+        allocationHelp: document.getElementById("mbAllocationHelp"),
+        allocationFormMessage: document.getElementById("mbAllocationFormMessage"),
+        saveAllocationBtn: document.getElementById("mbSaveAllocation")
+    };
+
+    // Page Data
+    let budgets = [];
+    let allocations = [];
+    let expenses = [];
+    let categories = [];
+    let settings = {};
+    let selectedBudgetId = null;
+    let editingBudgetId = null;
+    let editingAllocationId = null;
+
+    // General Helpers
+    function loadArray(key) {
+        try {
+            const data = JSON.parse(localStorage.getItem(key)) || [];
+            return Array.isArray(data) ? data:[];
+        } catch (error) {
+            console.error(`Could not load ${key}:`, error);
+            return [];
+        }
+    }
+
+    function saveArray(key, data) {
+        localStorage.setItem(key, JSON.stringify(data));
+    }
+
+    function loadSettings() {
+        try {
+            return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+        } catch(error) {
+            console.error("Could not load settings", error);
+            return {};
+        }
+    }
+
+    function loadData() {
+        budgets = loadArray(BUDGET_KEY);
+        allocations = loadArray(ALLOCATIONS_KEY);
+        expenses = loadArray(EXPENSES_KEY);
+        categories = loadArray(CATEGORIES_KEY);
+        settings = loadSettings();
+
+        selectedBudgetId = localStorage.getItem(SELECTED_BUDGET_KEY);
+    }
+
+    function createId() {
+        if(crypto.randomUUID) {
+            return crypto.randomUUID();
+        }
+        return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;",
+        })[character]);
+    }
+
+    function roundMoney(amount) {
+        return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatMoney(amount) {
+        const currency = settings.currency || "KES";
+        try{
+            return new Intl.NumberFormat("en-KE", {
+                style: "currency", currency: currency, minimumFractionDigits: 2, maximumFractionDigits: 2
+            }).format(Number(amount) || 0);
+        } catch(error) {
+            return `${currency} ${(Number(amount) || 0).toFixed(2)}`;
+        }
+    }
+
+    function parseDate(dateString) {
+        if(!dateString) return null;
+        const date = new Date(`${dateString}T00:00:00`);
+        return Number.isNaN(date.getTime())?null:date;
+    }
+
+    function formatDate(dateString) {
+        const date = parseDate(dateString);
+        if(!date) return "Not specified";
+        return date.toLocaleDateString("en-KE", {
+            day: "numeric", month: "short", year: "numeric"
+        });
+    }
+
+    function getTodayString() {
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = String(today.getMonth() + 1).padStart(2, "0");
+        const day = String(today.getDate()).padStart(2, "0");
+
+        return`${year}-${month}-${day}`;
+    }
+
+    function showMessage(element, message, type="error") {
+        if(!element) return;
+        element.textContent = message;
+        element.className = `mb-form-message ${type}`;
+        element.style.display = "block";
+    }
+
+    function clearMessage(element) {
+        if(!element) return;
+        element.textContent = "";
+        element.style.display = "none";
+    }
+
+    // Budget Date helpers
+    function getDefaultDateRange(period) {
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = today.getMonth();
+        const day = today.getDate();
+
+        let start;
+        let end;
+
+        switch(period) {
+            case "day":
+                start = new Date(year, month, day);
+                end = new Date(year, month, day);
+                break;
+
+            case "week": {
+                const dayOfWeek = today.getDay();
+                const difference = dayOfWeek === 0? -6: 1-dayOfWeek;
+
+                start = new Date(year, month, day + difference);
+                end = new Date(year, month, day + difference + 6);
+                break;
+            }
+
+            case "month":
+                start = new Date(year, month, 1);
+                end = new Date(year, month + 1, 0);
+                break;
+
+            case "year":
+                start = new Date(year, 0, 1);
+                end = new Date(year, 11, 31);
+                break;
+
+            case "semester":
+                // Semester dates should be entered using the semester configuration  in Settings.
+                return {
+                    startDate: "", endDate: ""
+                };
+                default:
+                    return {
+                        startDate: "", endDate: ""
+                    };
+        }
+
+        function toDateString(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, "0");
+            const d = String(date.getDate()).padStart(2, "0");
+
+            return `${y}-${m}-${d}`;
+        }
+
+        return {
+            startDate: toDateString(start), endDate: toDateString(end) 
+        };
+    }
+
+    function getPeriodLabel(period) {
+        const labels = {
+            day: "Daily", week: "Weekly", month: "Monthly", semester: "Semester", year: "Annually"
+        };
+        return labels[period] || period;
+    }
+
+    function getBudgetPeriodText(budget) {
+        return `${formatDate(budget.startDate)} - ${formatDate(budget.endDate)}`;
+    }
+
+    function isDateWithinBudget(dateString, budget) {
+        const date = parseDate(dateString);
+        const start = parseDate(budget.startDate);
+        const end = parseDate(budget.endDate);
+
+        if(!date || !start || !end) return false;
+        return date >= start && date <= end;
+    }
+
+    function getBudgetById(id) {
+        return budgets.find(budget => budget.id === id) || null;
+    }
+
+    function getSelectedBudget() {
+        return getBudgetById(selectedBudgetId);
+    }
+
+    // Modal Management
+    function openModal(modal) {
+        if(!modal) return;
+        modal.classList.add("is-open");
+        modal.setAttribute("aria-hidden", "false");
+        document.body.style.overflow = "hidden";
+    }
+
+    function closeModal(modal) {
+        if(!modal) return;
+        modal.classList.remove("is-open");
+        modal.setAttribute("aria-hidden", "true");
+
+        if(!document.querySelector(".mb-modal.is-open")) {
+            document.body.style.overflow = "";
+        }
+    }
+
+    function closeAllModals() {
+        closeModal(el.budgetModal);
+        closeModal(el.allocationModal);
+    }
+
+    // Budget Selector
+    function renderBudgetSelector() {
+        if(!el.budgetSelector) return;
+        const selectedPeriod = el.periodSelector?.value || "month";
+        const filteredBudgets = budgets.filter(budget => budget.period === selectedPeriod && budget.status !== "archived");
+
+        if(filteredBudgets.length === 0) {
+            el.budgetSelector.innerHTML = `<option value="">No budget available</option>`;
+            selectedBudgetId = null;
+            localStorage.removeItem(SELECTED_BUDGET_KEY);
+
+            return;
+        }
+
+        const options = filteredBudgets.map(budget => `
+            <option value="${escapeHTML(budget.id)}">
+                ${escapeHTML(budget.name)}
+            </option>
+        `).join("");
+        
+        el.budgetSelector.innerHTML = `<option value="">Select a budget</option> ${options}`;
+        const savedId = localStorage.getItem(SELECTED_BUDGET_KEY);
+        
+        const preferredId = selectedBudgetId || savedId;
+        const matchingBudget = filteredBudgets.find(budget => budget.id === preferredId);
+        selectedBudgetId = matchingBudget ?matchingBudget.id:filteredBudgets[0].id;
+        el.budgetSelector.value = selectedBudgetId;
+        localStorage.setItem(SELECTED_BUDGET_KEY, selectedBudgetId);
+    }
+
+    function handleBudgetSelection() {
+        selectedBudgetId = el.budgetSelector.value || null;
+        if(selectedBudgetId) {
+            localStorage.setItem(SELECTED_BUDGET_KEY, selectedBudgetId);
+        } else {
+            localStorage.removeItem(SELECTED_BUDGET_KEY);
+        }
+
+        renderBudgetPage();
+    }
+
+    // Budget Modal
+    function resetBudgetForm() {
+        if(!el.budgetForm) return;
+        el.budgetForm.reset();
+        editingBudgetId = null;
+        clearMessage(el.budgetFormMessage);
+
+        if(el.budgetModalTitle) {
+            el.budgetModalTitle.textContent = "Create Budget";
+        }
+
+        if(el.saveBudgetBtn) {
+            el.saveBudgetBtn.textContent = "Save Budget";
+        }
+    }
+
+    function openCreateBudgetModal() {
+        resetBudgetForm();
+
+        const period = el.periodSelector?.value || "month";
+        const dateRange = getDefaultDateRange(period);
+        if(el.budgetPeriod) {
+            el.budgetPeriod.value = period;
+        }
+
+        if(el.budgetAmount) {
+            el.budgetAmount.value = settings.defaultBudget || "";
+        }
+
+        if(el.budgetStartDate) {
+            el.budgetStartDate.value = dateRange.startDate;
+        }
+
+        if(el.budgetEndDate) {
+            el.budgetEndDate.value = dateRange.endDate;
+        }
+
+        openModal(el.budgetModal);
+    }
+
+    function openEditBudgetModal() {
+        const budget = getSelectedBudget();
+        if(!budget) {
+            alert("Please select a budget first");
+            return;
+        }
+
+        resetBudgetForm();
+        editingBudgetId = budget.id;
+        el.budgetName.value = budget.name;
+        el.budgetPeriod.value = budget.period;
+        el.budgetAmount.value = budget.amount;
+        el.budgetStartDate.value = budget.startDate;
+        el.budgetEndDate.value = budget.endDate;
+        el.budgetDescription.value = budget.description || "";
+        el.budgetModalTitle.textContent = "Edit Budget";
+        el.saveBudgetBtn.textContent = "Update Budget";
+
+        openModal(el.budgetModal);
+    }
+
+    function validateBudget(data) {
+        if(!data.name.trim()) {
+            return "Please enter a budget name";
+        }
+
+        if (!data.period) {
+            return "Please select a budget period";
+        }
+
+        if(!Number.isFinite(data.amount) || data.amount <= 0) {
+            return "Enter a valid budget amount greater than zero";
+        }
+
+        const start = parseDate(data.startDate);
+        const end = parseDate(data.endDate);
+
+        if(!start || !end) {
+            return "Please provide a valid budget start and end dates";
+        }
+
+        if(start > end) {
+            return "The start date cannot be after the end date";
+        }
+
+        const duplicate = budgets.find(budget => {
+            if(budget.id === editingBudgetId) return false;
+            if(budget.status === "archived") return false;
+            if(budget.period !== data.period) return false;
+            const existingStart = parseDate(budget.startDate);
+            const existingEnd = parseDate(budget.endDate);
+            if(!existingStart || !existingEnd) return false;
+
+            // Prevent overlapping active budgets of the same period
+            return start <= existingEnd && end >= existingStart;
+        });
+        if(duplicate) {
+            return `An active ${getPeriodLabel(data.period).toLowerCase()} budget already covers part of these dates`;
+        }
+
+        return "";
+    }
+
+    function handleBudgetSubmit(event) {
+        event.preventDefault();
+
+        const data = {
+            name: el.budgetName.value.trim(),
+            period: el.budgetPeriod.value,
+            amount: roundMoney(Number(el.budgetAmount.value)),
+            startDate: el.budgetStartDate.value,
+            endDate: el.budgetEndDate.value,
+            description: el.budgetDescription.value.trim()
+        };
+
+        const error = validateBudget(data);
+        if(error) {
+            showMessage(el.budgetFormMessage, error);
+            return;
+        }
+
+        const now = new Date().toISOString();
+        if(editingBudgetId) {
+            const index = budgets.findIndex(budget => budget.id === editingBudgetId);
+            if(index === -1) return;
+
+            budgets[index] = {...budgets[index], ...data, updatedAt: now};
+            selectedBudgetId = editingBudgetId;
+        } else {
+            const newBudget = {
+                id: createId(),
+                ...data, 
+                status:"active",
+                createdAt: now,
+                updatedAt: now
+            };
+
+            budgets.push(newBudget);
+            selectedBudgetId = newBudget.id;
+        }
+
+        saveArray(BUDGET_KEY, budgets);
+        closeModal(el.budgetModal);
+        
+        resetBudgetForm();
+        loadData();
+        renderBudgetSelector();
+        renderBudgetPage();
+
+    }
+
+    // Budget period changes
+    function handleBudgetPeriodChange() {
+        const period = el.budgetPeriod.value;
+        const dateRange = getDefaultDateRange(period);
+        if(el.budgetStartDate) {
+            el.budgetStartDate.value = dateRange.startDate;
+        }
+
+        if(el.budgetEndDate) {
+            el.budgetEndDate.value = dateRange.endDate;
+        }
+    }
+
+    // Category allocation modal
+    function getAvailableCategories() {
+        return categories.filter(category => {
+            const validType = category.type === "personal" || category.type ==="both";
+
+            return validType && category.archived !== true;
+        });
+    }
+
+    function renderAllocationCategories() {
+        if(!el.allocationCategory) return;
+
+        const availableCategories = getAvailableCategories();
+        if(availableCategories.length === 0) {
+            el.allocationCategory.innerHTML = `<option value = "">No personal categories available</option>`;
+
+            return;
+        }
+
+        const budget = getSelectedBudget();
+        const options = availableCategories.map(category => `
+            <option value = "${escapeHTML(category.id)}">${escapeHTML(category.name)}</option>    
+        `).join("");
+        
+        el.allocationCategory.innerHTML = `<option value = "">Select a category</option>${options}`;
+        if(editingAllocationId) {
+            const allocation = allocations.find(item => item.id === editingAllocationId);
+            if(allocation) {
+                el.allocationCategory.value = allocation.categoryId;
+            }
+
+            return;
+        }
+
+        // Select the first category that has not already been allocated
+        if(budget) {
+            const usedCategoryIds = allocations.filter(item => item.budgetId === budget.id).map(item => item.categoryId);
+            const available = availableCategories.find(category => !usedCategoryIds.includes(category.id));
+            if(available) {
+                el.allocationCategory.value = available.id;
+            }
+        }
+    }
+
+    function resetAllocationForm() {
+        if(!el.allocationForm) return;
+        el.allocationForm.reset();
+        editingAllocationId = null;
+        clearMessage(el.allocationFormMessage);
+        if(el.allocationModalTitle) {
+            el.allocationModalTitle.textContent = "Add categoty allocation";
+        }
+
+        if(el.saveAllocationBtn) {
+            el.saveAllocationBtn.textContent = "Save allocation";
+        }
+    }
+
+    function openCreateAllocationModal() {
+        const budget = getSelectedBudget();
+        if(!budget) {
+            alert("Create or select a budget before adding allocations");
+            return;
+        }
+
+        resetAllocationForm();
+        renderAllocationCategories();
+        if(el.allocationHelp) {
+            el.allocationHelp.textContent = `Available budget: ${formatMoney(budget.amount)}`;
+        }
+
+        openModal(el.allocationModal);
+    }
+
+    function openEditAllocationModal(allocationId) {
+        const allocation = allocations.find(item => item.id === allocationId);
+        if(!allocation) return;
+
+        const budget = getSelectedBudget();
+        if(!budget || allocation.budgetId !== budget.id) return;
+
+        resetAllocationForm();
+        editingAllocationId = allocation.id;
+        renderAllocationCategories();
+        el.allocationCategory.value = allocation.categoryId;
+        el.allocationAmount.value = allocation.amount;
+        el.allocationModalTitle.textContent = "Edit Category Allocation";
+        el.saveAllocationBtn.textContent = "Update Allocation";
+        if(el.allocationHelp) {
+            el.allocationHelp.textContent = `Budget amount: ${formatMoney(budget.amount)}`;
+        }
+
+        openModal(el.allocationModal);
+    } 
+
+    function validateAllocation(data) {
+       const budget = getSelectedBudget();
+       if(!budget) {
+        return "Please select a budget first";
+       }
+
+       if(!data.categoryId) {
+        return "Please select a category";
+       }
+
+       if(!Number.isFinite(data.amount) || data.amount <= 0) {
+        return "Enter a valid allocation greater than zero";
+       }
+
+       const categoryExists = getAvailableCategories().some(category => category.id === data.categoryId);
+       if(!categoryExists) {
+        return "The selected category is not available";
+       }
+
+       const duplicate = allocations.find(allocation => allocation.budgetId === budget.id && allocation.categoryId === data.categoryId && allocation.id !== editingAllocationId);
+       if(duplicate) {
+        return "This category already has an allocation in the selected budget";
+       }
+
+       const existingTotal = allocations
+            .filter(allocation => allocation.budgetId === budget.id && allocation.id !== editingAllocationId)
+            .reduce((total, allocation) => {
+                return total + Number(allocation.amount || 0);
+            }, 0);
+
+        if(roundMoney(existingTotal + data.amount) > Number(budget.amount)) {
+            return "Your allocation cannot exceed the total budget amount";
+        }
+        
+        return "";
+    }
+
+    function handleAllocationSubmit(event) {
+        event.preventDefault();
+        const data = {
+            categoryId: el.allocationCategory.value, 
+            amount: roundMoney(Number(el.allocationAmount.value))
+        };
+        const error = validateAllocation(data);
+        if(error) {
+            showMessage(el.allocationFormMessage, error);
+            return;
+        }
+
+        const budget = getSelectedBudget();
+        const now = new Date().toISOString();
+        if(editingAllocationId) {
+            const index = allocations.findIndex(allocation => allocation.id === editingAllocationId);
+            if(index === -1) return;
+            allocations[index] = {
+                ...allocations[index], ...data, updatedAt: now
+            };
+        } else {
+            allocations.push({
+                id: createId(),
+                budgetId: budget.id,
+                ...data,
+                createdAt: now,
+                updatedAt: now
+            });
+        }
+
+        saveArray(ALLOCATIONS_KEY, allocations);
+        closeModal(el.allocationModal);
+        loadData();
+        renderBudgetPage();
+        resetAllocationForm();
+    }
+
+    // Allocation Management
+    function deleteAllocation(allocationId) {
+        const allocation = allocations.find(item => item.id === allocationId);
+        if(!allocation) return;
+
+        const confirmed = confirm("Are you sure you want to remove this category allocation?");
+        if(!confirmed) return;
+
+        allocations = allocations.filter(item => item.id !== allocationId);
+
+        saveArray(ALLOCATIONS_KEY, allocations);
+        renderBudgetPage();
+    }
+
+    function getBudgetAllocation(budgetId) {
+        return allocations.filter(allocation => allocation.budgetId === budgetId);
+    }
+
+    function getCategoryById(categoryId) {
+        return categories.find(category => category.id === categoryId) || null;
+    }
+
+    // Personal expense calculations
+    function getBudgetExpenses(budget) {
+        if(!budget) return[];
+        return expenses.filter(expense => {
+            return(expense.type === "personal" && isDateWithinBudget(expense.date, budget));
+        });
+    }
+
+    function getTotalSpent(budget) {
+        return roundMoney(getBudgetExpenses(budget).reduce((total, expense) => total + Number(expense.amount || 0), 0));
+    }
+
+    function getCategorySpent(budget, categoryId) {
+        return roundMoney(getBudgetExpenses(budget)
+            .filter(expense => expense.categoryId === categoryId)
+            .reduce((total, expense) => total + Number(expense.amount || 0), 0));
+    }
+
+    function getTotalAllocated(budgetId) {
+        return roundMoney(getBudgetAllocation(budgetId).reduce((total, allocation) => total + Number(allocation.amount || 0), 0));
+    }
+
+    // Summary Cards
+    function renderSummary(budget) {
+        if(!budget) {
+            if(el.totalBudget) el.totalBudget.textContent = formatMoney(0);
+            if(el.totalSpent) el.totalSpent.textContent = formatMoney(0);
+            if(el.remainingBudget) el.remainingBudget.textContent = formatMoney(0);
+            if(el.budgetUtilization) el.budgetUtilization.textContent = "0%";
+
+            return;
+        }
+
+        const totalBudget = Number(budget.amount) || 0;
+        const totalSpent = getTotalSpent(budget);
+        const remaining = roundMoney(totalBudget - totalSpent);
+        const utilization = totalBudget > 0 ?(totalSpent/totalBudget) * 100 :0;
+        if(el.totalBudget) {
+            el.totalBudget.textContent = formatMoney(totalBudget);
+        }
+
+        if(el.totalSpent) {
+            el.totalSpent.textContent = formatMoney(totalSpent);
+        }
+
+        if(el.remainingBudget) {
+            el.remainingBudget.textContent = formatMoney(remaining);
+        }
+
+        if(el.budgetUtilization) {
+            el.budgetUtilization.textContent = `${Math.round(utilization)}%`;
+        }
+    }
+    
+    // Overall Budget Progress
+    function renderOverallProgress(budget) {
+        if(!budget){
+            if(el.budgetStatus) {
+                el.budgetStatus.textContent = "No active budget";
+            }
+
+            if(el.overallProgressBar) {
+                el.overallProgressBar.style.width = "0%";
+            }
+
+            if(el.progressSpentLabel) {
+                el.progressSpentLabel.textContent = formatMoney(0);
+            }
+
+            if(el.progressTotalLabel) {
+                el.progressTotalLabel.textContent = formatMoney(0);
+            }
+
+            return;
+        }
+
+        const totalBudget = Number(budget.amount) || 0;
+        const totalSpent = getTotalSpent(budget);
+        const percentage = totalBudget > 0 ?(totalSpent/totalBudget) * 100 :0;
+        const displayPercentage = Math.min(percentage, 100);
+        if(el.overallProgressBar) {
+            el.overallProgressBar.style.width = `${displayPercentage}%`;
+            el.overallProgressBar.classList.toggle("over-budget", percentage > 100);
+        }
+
+        if(el.progressSpentLabel) {
+            el.progressSpentLabel.textContent = `${formatMoney(totalSpent)} spent`;
+        }
+
+        if(el.progressTotalLabel) {
+            el.progressTotalLabel.textContent = `${formatMoney(totalBudget)} budget`;
+        }
+
+        if(el.budgetStatus) {
+            if(percentage > 100) {
+                el.budgetStatus.textContent = "Over budget";
+            } else if(percentage >= 80) {
+                el.budgetStatus.textContent = "Budget nearly exhausted";
+            } else if(percentage >= 50) {
+                el.budgetStatus.textContent = "Moderate spending";
+            } else {
+                el.budgetStatus.textContent = "Within budget";
+            }
+        }
+    }
+
+    // Category allocation display
+    function renderAllocation(budget) {
+        if(!el.allocationList) return;
+        if(!budget) {
+            el.allocationList.innerHTML = "";
+            if(el.allocationEmpty) {
+                el.allocationEmpty.style.display = "block";
+            }
+            if(el.allocatedTotal) el.allocatedTotal.textContent = formatMoney(0);
+            if(el.unallocatedTotal) el.unallocatedTotal.textContent = formatMoney(0);
+            return;
+        }
+
+        const budgetAllocations = getBudgetAllocation(budget.id);
+        const allocatedTotal = getTotalAllocated(budget.id);
+        const unallocatedTotal = roundMoney(Number(budget.amount) - allocatedTotal);
+        if(el.allocatedTotal) {
+            el.allocatedTotal.textContent = formatMoney(allocatedTotal);
+        }
+
+        if(el.unallocatedTotal) {
+            el.unallocatedTotal.textContent = formatMoney(unallocatedTotal);
+        }
+
+        if(budgetAllocations.length === 0) {
+            el.allocationList.innerHTML = "";
+            if(el.allocationEmpty) {
+                el.allocationEmpty.style.display = "block";
+            }
+
+            return;
+        }
+
+        if(el.allocationEmpty) {
+            el.allocationEmpty.style.display = "none";
+        }
+
+        el.allocationList.innerHTML = budgetAllocations.map(allocation => {
+            const category = getCategoryById(allocation.categoryId);
+            const categoryName = category ?category.name :"Unavailable category";
+            const spent = getCategorySpent(budget, allocation.categoryId);
+            const amount = Number(allocation.amount) || 0;
+            const remaining = roundMoney(amount - spent);
+            const percentage = amount > 0 ?(spent/amount) * 100 :0;
+
+            return `
+                <div class="mb-allocation-item" data-allocation-id="${escapeHTML(allocation.id)}">
+                    <div class="mb-allocation-heading">
+                        <div class="mb-allocation-category">
+                            <strong>${escapeHTML(categoryName)}</strong>
+                            <span>${formatMoney(amount)} allocated</span>
+                        </div>
+
+                        <div class="mb-allocation-actions">
+                            <button type="button" class="mb-edit-allocation" data-action="edit" data-id="${escapeHTML(allocation.id)}" aria-label="Edit ${escapeHTML(categoryName)} allocation">
+                                Edit
+                            </button>
+
+                            <button type="button" class="mb-delete-allocation" data-action="delete" data-id="${escapeHTML(allocation.id)}" aria-label="Delete ${escapeHTML(categoryName)} allocation">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-allocation-progress">
+                        <div class="mb-allocation-progress-fill" style="width: ${Math.min(percentage, 100)}%"></div>
+                    </div>
+
+                    <div class="mb-allocation-footer">
+                        <span>${formatMoney(spent)} spent</span>
+                        <span>${formatMoney(remaining)} remaining</span>
+                    </div>
+                </div>
+                `;
+        }).join("");
+    }
+
+    // Budget Insights
+    function renderInsights(budget) {
+        if(!budget) {
+            if(el.allocationInsight) {
+                el.allocationInsight.textContent = "Create a budget to view your allocation insights";
+            }
+            if(el.spendingInsight) {
+                el.spendingInsight.textContent = "Your spending insights will appear here";
+            }
+            if(el.availabilityInsight) {
+                el.availabilityInsight.textContent = "Your remaining budget eill appear here";
+            }
+
+            return
+        }
+
+        const totalBudget = Number(budget.amount) || 0;
+        const totalSpent = getTotalSpent(budget);
+        const totalAllocated = getTotalAllocated(budget.id);
+        const remaining = roundMoney(totalBudget - totalSpent);
+        const unallocated = roundMoney(totalBudget - totalAllocated);
+        const utilization = totalBudget > 0 ?(totalSpent/totalBudget) * 100 :0;
+        if(el.allocationInsight) {
+            if(unallocated > 0) {
+                el.allocationInsight.textContent = `${formatMoney(unallocated)} of your budget has not been allocated to categories`;
+            } else {
+                el.allocationInsight.textContent = "Your entire budget has been allocated";
+            }
+        }
+
+        if(el.spendingInsight) {
+            if(utilization > 100) {
+                el.spendingInsight.textContent = `You have exceeded your budget by ${formatMoney(Math.abs(remaining))}`;
+            } else if(utilization >= 80) {
+                el.spendingInsight.textContent = `You have used ${Math.round(utilization)}% of your budget. Monitor your remaining spending`;
+            } else {
+                el.spendingInsight.textContent = `You have used ${Math.round(utilization)}% of your budget so far`;
+            }
+        }
+
+        if(el.availabilityInsight) {
+            if(remaining >=0) {
+                el.availabilityInsight.textContent = `${formatMoney(remaining)} remains available in your budget`;
+            } else {
+                el.availabilityInsight.textContent = `You are over budget by ${formatMoney(Math.abs(remaining))}`;
+            }
+        }
+    }
+
+    // Current period display
+    function renderCurrentPeriod(budget) {
+        if(!el.currentPeriod) return;
+        if(!budget) {
+            el.currentPeriod.textContent = "No active budget";
+            return;
+        }
+        
+        el.currentPeriod.textContent = getBudgetPeriodText(budget);
+    }
+
+    // Main Page rendering
+    function renderBudgetPage() {
+        const budget = getSelectedBudget();
+        renderSummary(budget);
+        renderOverallProgress(budget);
+        renderAllocation(budget);
+        renderCurrentPeriod(budget);
+        renderInsights(budget);
+        if(el.addAllocationBtn) {
+            el.addAllocationBtn.disabled = !budget;
+        }
+        if(el.emptyAddAllocationBtn) {
+            el.emptyAddAllocationBtn.disabled = !budget;
+        }
+        if(el.manageBudgetsBtn) {
+            el.manageBudgetsBtn.disabled = !budget;
+        }
+    }
+
+    // Budget Initialization
+    function initializeBudgetPage() {
+        loadData();
+        const savedPeriod = settings.defaultPeriod || "month";
+        if(el.periodSelector) {
+            const availablePeriods = Array.from(el.periodSelector.options).map(option => option.value);
+            if(availablePeriods.includes(savedPeriod)) {
+                el.periodSelector.value = savedPeriod;
+            }
+        }
+
+        renderBudgetSelector();
+        renderBudgetPage();
+    }
+
+    // Event listeners
+    // Create budget
+    el.createBudgetBtn?.addEventListener("click", function() {
+        openCreateBudgetModal();
+    });
+
+    // Edit selected budget
+    el.manageBudgetsBtn?.addEventListener("click", function() {
+        if(!selectedBudgetId) {
+            alert("Please create or select a budget first");
+            return;
+        }
+        openEditBudgetModal(selectedBudgetId);
+    });
+
+    // Change selected budget
+    el.budgetSelector?.addEventListener("change", function() {
+        handleBudgetSelection();
+    });
+
+    // Change budget period filter
+    el.periodSelector?.addEventListener("change", function() {
+        renderBudgetSelector();
+        renderBudgetPage();
+    });
+
+    // Budget form submission
+    el.budgetForm?.addEventListener("submit", handleBudgetSubmit);
+
+    // Budget period selection inside modal
+    el.budgetPeriod?.addEventListener("change", handleBudgetPeriodChange);
+
+    // Close budget modal
+    el.closebudgetModal?.addEventListener("click", function() {
+        closeModal(el.budgetModal);
+    });
+
+    el.cancelBudget?.addEventListener("click", function() {
+        closeModal(el.budgetModal);
+    });
+
+    // Close allocation modal
+    el.cancelAllocation?.addEventListener("click", function() {
+        closeModal(el.allocationModal);
+    });
+
+    // Close modals using their overlays
+    el.budgetModal?.addEventListener("click", function(event) {
+        if(event.target.matches("[data-close-budget-modal]")) {
+            closeModal(el.budgetModal);
+        }
+    });
+
+    el.allocationModal?.addEventListener("click", function(event) {
+        if(event.target.matches("[data-close-allocation-modal]")) {
+            closeModal(el.allocationModal);
+        }
+    });
+
+    // Escape key closes open modals
+    document.addEventListener("keydown", function(event) {
+        if(event.key === "Escape") {
+            closeAllModals();
+        }
+    });
+
+    // Add category allocation
+    el.addAllocationBtn?.addEventListener("click", function() {
+        openCreateAllocationModal();
+    });
+
+    el.emptyAddAllocationBtn?.addEventListener("click", function() {
+        openCreateAllocationModal();
+    });
+
+    // Allocation form submission
+    el.allocationForm?.addEventListener("submit", handleAllocationSubmit);
+
+    // Edit/delete allocations using event delegation
+    el.allocationList?.addEventListener("click", function(event) {
+        const button = event.target.closest("[data-action]");
+        if(!button) return;
+        const action = button.dataset.action;
+        const allocationId = button.dataset.id;
+        if(action === "edit") {
+            openEditAllocationModal(allocationId);
+        }
+        if(action === "delete") {
+            deleteAllocation(allocationId);
+        }
+    });
+
+    // Cross-tab storage updates
+    window.addEventListener("storage", function(event) {
+        const relevantKeys = [BUDGET_KEY, ALLOCATIONS_KEY, EXPENSES_KEY, CATEGORIES_KEY, SETTINGS_KEY];
+        if(relevantKeys.includes(event.key)) {
+            loadData();
+            renderBudgetPage();
+            renderBudgetSelector();
+        }
+    });
+
+    //Start the module
+    initializeBudgetPage();
+
+})();
